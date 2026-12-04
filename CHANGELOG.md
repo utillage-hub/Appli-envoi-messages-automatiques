@@ -11,3 +11,6 @@ Première version, SMS seuls.
 - Aucune permission Internet.
 
 Pas encore fait : variante par contact, import CSV, envoi programmé, WhatsApp et autres messageries (mode assisté), outil de débogage commun.
+
+## Démonstration (artefact) — 04/12/2026
+`python3 demo/artefact/construire.py` fabrique `demo/artefact/build/index.html` : même écran que l'appli, avec un faux pont (12 contacts fictifs, envoi simulé). Publié comme artefact « Envoi de messages (démo) ».
