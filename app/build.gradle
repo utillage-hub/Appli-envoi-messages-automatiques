@@ -1,0 +1,27 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'fr.utillage.envoi'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'fr.utillage.envoi'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName file('../VERSION').text.trim()
+    }
+    sourceSets {
+        main {
+            java.srcDirs = ['../java']
+            assets.srcDirs = ['../web']
+        }
+    }
+    buildTypes {
+        release { minifyEnabled false }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    // Aucune clé de signature dans le dépôt : la signature se règle hors dépôt.
+}
