@@ -16,7 +16,9 @@ import android.database.sqlite.SQLiteOpenHelper;
  *   livre     : l'opérateur a confirmé la remise (s'il le fait)
  *   echec     : refusé, on SAIT que rien n'est parti (on peut relancer)
  *   incertain : résultat inconnu (coupure, délai dépassé) -> JAMAIS relancé tout seul
- *   annule    : arrêté avant d'être tenté
+ *   annule    : arrêté avant d'être tenté (ou « passé » en envoi assisté)
+ *
+ * États d'une campagne : prete, en_cours, pause, terminee, arretee, programmee (alarme posée), manquee (heure passée sans envoi).
  */
 public class Base extends SQLiteOpenHelper {
     private static Base instance;
@@ -26,24 +28,41 @@ public class Base extends SQLiteOpenHelper {
         return instance;
     }
 
-    private Base(Context c) { super(c, "envoi.db", null, 1); }
+    private Base(Context c) { super(c, "envoi.db", null, 2); }
 
     @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE listes (id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0)");
+        db.execSQL("CREATE TABLE listes (id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL DEFAULT 'perso')");
         db.execSQL("CREATE TABLE membres (id INTEGER PRIMARY KEY AUTOINCREMENT, liste_id INTEGER NOT NULL, "
-                + "contact_id TEXT, nom TEXT, prenom TEXT, famille TEXT, surnom TEXT, numero TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0)");
+                + "contact_id TEXT, nom TEXT, prenom TEXT, famille TEXT, surnom TEXT, numero TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, "
+                + "email TEXT, champs TEXT, anniv TEXT)");
         db.execSQL("CREATE TABLE campagnes (id INTEGER PRIMARY KEY AUTOINCREMENT, titre TEXT, cree INTEGER, "
-                + "sim INTEGER NOT NULL DEFAULT -1, delai INTEGER NOT NULL DEFAULT 4, etat TEXT NOT NULL DEFAULT 'prete')");
+                + "sim INTEGER NOT NULL DEFAULT -1, delai INTEGER NOT NULL DEFAULT 4, etat TEXT NOT NULL DEFAULT 'prete', "
+                + "canal TEXT NOT NULL DEFAULT 'sms', quand INTEGER NOT NULL DEFAULT 0, rappel_min INTEGER NOT NULL DEFAULT 0, evenement TEXT)");
         db.execSQL("CREATE TABLE envois (id INTEGER PRIMARY KEY AUTOINCREMENT, campagne_id INTEGER NOT NULL, "
                 + "nom TEXT, numero TEXT NOT NULL, texte TEXT NOT NULL, liste TEXT, "
                 + "etat TEXT NOT NULL DEFAULT 'attente', detail TEXT, parts_total INTEGER NOT NULL DEFAULT 0, "
                 + "parts_ok INTEGER NOT NULL DEFAULT 0, parts_ko INTEGER NOT NULL DEFAULT 0, parts_livrees INTEGER NOT NULL DEFAULT 0, "
-                + "tente INTEGER)");
+                + "tente INTEGER, objet TEXT)");
         db.execSQL("CREATE INDEX idx_envois_camp ON envois(campagne_id, etat)");
         db.execSQL("CREATE TABLE reglages (cle TEXT PRIMARY KEY, valeur TEXT)");
+        db.execSQL("CREATE TABLE rappels (id TEXT PRIMARY KEY, quand INTEGER NOT NULL, titre TEXT, texte TEXT)");
     }
 
-    @Override public void onUpgrade(SQLiteDatabase db, int a, int b) { }
+    /** Version 2 : types de liste, champs personnalisés, canaux, programmation, rappels. */
+    @Override public void onUpgrade(SQLiteDatabase db, int a, int b) {
+        if (a < 2) {
+            db.execSQL("ALTER TABLE listes ADD COLUMN type TEXT NOT NULL DEFAULT 'perso'");
+            db.execSQL("ALTER TABLE membres ADD COLUMN email TEXT");
+            db.execSQL("ALTER TABLE membres ADD COLUMN champs TEXT");
+            db.execSQL("ALTER TABLE membres ADD COLUMN anniv TEXT");
+            db.execSQL("ALTER TABLE campagnes ADD COLUMN canal TEXT NOT NULL DEFAULT 'sms'");
+            db.execSQL("ALTER TABLE campagnes ADD COLUMN quand INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE campagnes ADD COLUMN rappel_min INTEGER NOT NULL DEFAULT 0");
+            db.execSQL("ALTER TABLE campagnes ADD COLUMN evenement TEXT");
+            db.execSQL("ALTER TABLE envois ADD COLUMN objet TEXT");
+            db.execSQL("CREATE TABLE rappels (id TEXT PRIMARY KEY, quand INTEGER NOT NULL, titre TEXT, texte TEXT)");
+        }
+    }
 
     // ---- réglages ----
     public String reglage(String cle) {

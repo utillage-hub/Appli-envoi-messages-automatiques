@@ -11,9 +11,9 @@ Brief complet dans le projet Claude « Application Android » : `claude/envoi-me
 - Pas de permission Internet. Rien ne sort du téléphone.
 - WhatsApp : pas d'automatisation de l'appli (interdit par ses conditions). Mode assisté seulement.
 - Écran : tient à 320 px, cibles de 44 px, sens jamais porté par la seule couleur, appui long pour déplacer, compatible Chrome 78 (pas de `?.`, `??`, `inset`, `gap` en flex).
-- Outil de débogage commun (`utillage-hub/outil-debogage`) : pas encore intégré, à faire.
+- Outil de débogage commun (`utillage-hub/outil-debogage`) : intégré (`web/debogage.js`, copie de `dist/`, v1.2.0 ; ne jamais le modifier ici, le mettre à jour depuis le dépôt commun). Stockage via le pont : `web/debogage-pont.js`.
 
 ## Organisation
 - `java/` : code Android. `web/` : écran. `app/` : projet Gradle. `tests/` : essais.
-- Essais : `node tests/logique.test.js` ; écran : `tests/essai-ecran.js` (Playwright, faux pont `tests/mock-pont.js`).
+- Essais : `node tests/logique.test.js` et `node tests/modeles.test.js` ; écran : `tests/essai-ecran.js` (Playwright, faux pont `tests/mock-pont.js`, aussi utilisé par la démo `demo/artefact/construire.py`) ; `tests/essai-debogage.js`.
 - Compilation de contrôle : `ANDROID_HOME=… gradle :app:compileDebugJavaWithJavac` (SDK platform 35, Java 17+).

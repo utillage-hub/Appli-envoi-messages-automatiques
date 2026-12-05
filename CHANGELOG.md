@@ -1,5 +1,15 @@
 # Historique
 
+## 0.2.0 — 05/12/2026 (non testée sur téléphone, compilée seulement)
+- Bibliothèque de 33 modèles par événement (fêtes, proches, vie, équipe, commerce), sans « tu » ni « vous » ; variantes tu / vous par liste ; modifiables, dupliquables, favoris (menu ⋮) ; compteur de caractères et de SMS.
+- Contacts : répertoire du téléphone (libellés, tri, filtre), import CSV / Google Contacts / Excel exporté ; contact à plusieurs numéros déplié avec cases par numéro et « tout cocher » ; revue « un par un » (droite = garder, gauche = passer, haut ou toucher = modifier).
+- Champs personnalisés (`{Date}`, `{Lieu}`, `{Produit}`, `{Code}`…) par contact ou communs.
+- Envoi programmé (alarmes exactes, reposées au redémarrage), rappels en notification et pop-up, anniversaires avec message proposé, événements avec rappel pour une équipe.
+- Canaux : SMS automatique ; WhatsApp, e-mail, partage (Telegram, Signal…) en mode assisté seulement.
+- STOP : mention ajoutée sur les listes commerciales, liste « Désinscrits » tenue à la main (les réponses ne sont pas lues : pas de permission de lecture des SMS).
+- Statistiques ; sauvegarde / restauration ; outil de débogage commun v1.2.0 (stockage via le pont).
+- Pièces jointes : pas encore (l'écran l'annonce « Bientôt »). « Un mot de plus » : pas traité à part (demande à préciser).
+
 ## 0.1.0 — 04/12/2026 (non testée sur téléphone)
 Première version, SMS seuls.
 - Listes de contacts (lues dans le répertoire, sans limite de taille), déplaçables par appui long.
@@ -10,7 +20,7 @@ Première version, SMS seuls.
 - Suivi : en attente, en cours, envoyé, remis, échec, résultat inconnu, annulé. Un résultat inconnu n'est **jamais** renvoyé tout seul.
 - Aucune permission Internet.
 
-Pas encore fait : variante par contact, import CSV, envoi programmé, WhatsApp et autres messageries (mode assisté), outil de débogage commun.
+Fait ensuite en 0.2.0 : import CSV, envoi programmé, canaux assistés, outil de débogage.
 
 ## Démonstration (artefact) — 04/12/2026
-`python3 demo/artefact/construire.py` fabrique `demo/artefact/build/index.html` : même écran que l'appli, avec un faux pont (12 contacts fictifs, envoi simulé). Publié comme artefact « Envoi de messages (démo) ».
+`python3 demo/artefact/construire.py` fabrique `demo/artefact/build/index.html` : même écran que l'appli, avec le faux pont `tests/mock-pont.js` (contacts fictifs, envoi simulé). Publié comme artefact « Envoi de messages (démo) ».

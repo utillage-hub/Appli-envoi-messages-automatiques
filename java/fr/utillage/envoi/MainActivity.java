@@ -1,14 +1,19 @@
 package fr.utillage.envoi;
 
 import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 public class MainActivity extends Activity {
+    private static final int CODE_FICHIER = 4711;
     private WebView web;
+    private ValueCallback<Uri[]> choixFichier;
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -23,8 +28,36 @@ public class MainActivity extends Activity {
         s.setAllowUniversalAccessFromFileURLs(false);
         s.setAllowContentAccess(false);
         web.setWebViewClient(new WebViewClient());
+        // Import d'un fichier CSV / Excel exporté : sélecteur de fichiers d'Android (aucun accès réseau).
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> rappel, FileChooserParams p) {
+                if (choixFichier != null) choixFichier.onReceiveValue(null);
+                choixFichier = rappel;
+                try {
+                    Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                    i.addCategory(Intent.CATEGORY_OPENABLE);
+                    i.setType("*/*");
+                    i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/csv", "text/comma-separated-values", "text/plain", "application/vnd.ms-excel", "text/x-vcard"});
+                    startActivityForResult(Intent.createChooser(i, "Choisir un fichier"), CODE_FICHIER);
+                } catch (RuntimeException e) {
+                    choixFichier = null;
+                    rappel.onReceiveValue(null);
+                    return false;
+                }
+                return true;
+            }
+        });
         web.addJavascriptInterface(new PontEnvoi(this), "NBEnvoi");
         web.loadUrl("file:///android_asset/index.html");
+    }
+
+    @Override protected void onActivityResult(int code, int resultat, Intent data) {
+        super.onActivityResult(code, resultat, data);
+        if (code != CODE_FICHIER || choixFichier == null) return;
+        Uri[] r = null;
+        if (resultat == RESULT_OK && data != null && data.getData() != null) r = new Uri[]{data.getData()};
+        choixFichier.onReceiveValue(r);
+        choixFichier = null;
     }
 
     /** Android a répondu à la demande de permissions : prévenir l'écran. */

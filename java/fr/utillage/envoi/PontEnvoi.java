@@ -2,6 +2,9 @@ package fr.utillage.envoi;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -20,6 +23,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +53,7 @@ public class PontEnvoi {
             o.put("telephone", a(Manifest.permission.READ_PHONE_STATE));
             o.put("notif", Build.VERSION.SDK_INT < 33 || a("android.permission.POST_NOTIFICATIONS"));
             o.put("telephonie", act.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY));
+            o.put("alarmesExactes", Programmation.exactAutorise(act));
             o.put("enCours", ServiceEnvoi.campagneEnCours);
             return o.toString();
         } catch (JSONException e) { return "{}"; }
@@ -77,6 +82,42 @@ public class PontEnvoi {
     }
 
     // ---------------------------------------------------------------- contacts et cartes SIM
+    /** Libellés du carnet d'adresses (groupes). Les groupes de même titre (comptes différents) sont fusionnés. */
+    private Map<String, String> groupes(Map<String, String> titres) {
+        Map<String, String> parId = new HashMap<>(); // id de ligne du groupe -> clé du libellé
+        try {
+            Cursor g = act.getContentResolver().query(ContactsContract.Groups.CONTENT_URI,
+                    new String[]{ContactsContract.Groups._ID, ContactsContract.Groups.TITLE, ContactsContract.Groups.SYSTEM_ID},
+                    ContactsContract.Groups.DELETED + "=0", null, null);
+            if (g != null) try {
+                while (g.moveToNext()) {
+                    String titre = g.getString(1);
+                    if (titre == null || titre.trim().isEmpty() || g.getString(2) != null) continue; // groupes système ignorés
+                    String cle = "g:" + titre.trim().toLowerCase(java.util.Locale.ROOT);
+                    parId.put(g.getString(0), cle);
+                    if (titres != null) titres.put(cle, titre.trim());
+                }
+            } finally { g.close(); }
+        } catch (SecurityException e) { /* pas de libellés */ }
+        return parId;
+    }
+
+    @JavascriptInterface public String libelles() {
+        JSONArray out = new JSONArray();
+        if (!a(Manifest.permission.READ_CONTACTS)) return out.toString();
+        try {
+            Map<String, String> titres = new LinkedHashMap<>();
+            groupes(titres);
+            for (Map.Entry<String, String> e : titres.entrySet()) {
+                JSONObject o = new JSONObject();
+                o.put("id", e.getKey()); o.put("nom", e.getValue());
+                out.put(o);
+            }
+        } catch (JSONException e) { /* liste partielle */ }
+        return out.toString();
+    }
+
+    /** Répertoire : numéros, prénom, nom, surnom, e-mails, libellés (groupes) et date d'anniversaire. */
     @JavascriptInterface public String contacts() {
         JSONArray out = new JSONArray();
         if (!a(Manifest.permission.READ_CONTACTS)) return out.toString();
@@ -97,39 +138,60 @@ public class PontEnvoi {
                         o.put("prenom", "");
                         o.put("famille", "");
                         o.put("surnom", "");
+                        o.put("anniv", "");
                         o.put("numeros", new JSONArray());
+                        o.put("emails", new JSONArray());
+                        o.put("libelles", new JSONArray());
                         par.put(id, o);
                     }
+                    String num = c.getString(2);
+                    JSONArray nums = o.getJSONArray("numeros");
+                    boolean deja = false;
+                    for (int i = 0; i < nums.length(); i++) if (num != null && num.equals(nums.getJSONObject(i).getString("n"))) deja = true;
+                    if (deja || num == null) continue;
                     JSONObject n = new JSONObject();
-                    n.put("n", c.getString(2));
+                    n.put("n", num);
                     n.put("mobile", c.getInt(3) == ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE);
-                    o.getJSONArray("numeros").put(n);
+                    nums.put(n);
                 }
             } finally { c.close(); }
 
-            // Prénom, nom de famille et surnom
+            Map<String, String> parGroupe = groupes(null);
+            // Une seule lecture de la table de données : noms, surnom, e-mails, appartenance aux groupes, anniversaires
             Cursor d = act.getContentResolver().query(ContactsContract.Data.CONTENT_URI,
-                    new String[]{ContactsContract.Data.CONTACT_ID, ContactsContract.Data.MIMETYPE,
-                            ContactsContract.CommonDataKinds.StructuredName.GIVEN_NAME,
-                            ContactsContract.CommonDataKinds.StructuredName.FAMILY_NAME,
-                            ContactsContract.CommonDataKinds.Nickname.NAME},
-                    ContactsContract.Data.MIMETYPE + " IN (?,?)",
+                    new String[]{ContactsContract.Data.CONTACT_ID, ContactsContract.Data.MIMETYPE, ContactsContract.Data.DATA1,
+                            ContactsContract.Data.DATA2, ContactsContract.Data.DATA3},
+                    ContactsContract.Data.MIMETYPE + " IN (?,?,?,?,?)",
                     new String[]{ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE,
-                            ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE}, null);
+                            ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE,
+                            ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE,
+                            ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE,
+                            ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE}, null);
             if (d != null) try {
                 while (d.moveToNext()) {
                     JSONObject o = par.get(d.getString(0));
                     if (o == null) continue;
-                    if (ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE.equals(d.getString(1))) {
-                        String g = d.getString(2), f = d.getString(3);
-                        if (g != null) o.put("prenom", g);
-                        if (f != null) o.put("famille", f);
-                    } else {
-                        String s = d.getString(4);
-                        if (s != null) o.put("surnom", s);
+                    String mime = d.getString(1), d1 = d.getString(2), d2 = d.getString(3), d3 = d.getString(4);
+                    if (ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE.equals(mime)) {
+                        if (d2 != null) o.put("prenom", d2);   // DATA2 = prénom
+                        if (d3 != null) o.put("famille", d3);  // DATA3 = nom de famille
+                    } else if (ContactsContract.CommonDataKinds.Nickname.CONTENT_ITEM_TYPE.equals(mime)) {
+                        if (d1 != null) o.put("surnom", d1);
+                    } else if (ContactsContract.CommonDataKinds.Email.CONTENT_ITEM_TYPE.equals(mime)) {
+                        if (d1 != null && d1.contains("@")) o.getJSONArray("emails").put(d1);
+                    } else if (ContactsContract.CommonDataKinds.GroupMembership.CONTENT_ITEM_TYPE.equals(mime)) {
+                        String cle = d1 == null ? null : parGroupe.get(d1);
+                        if (cle != null) {
+                            JSONArray l = o.getJSONArray("libelles"); boolean deja = false;
+                            for (int i = 0; i < l.length(); i++) if (cle.equals(l.getString(i))) deja = true;
+                            if (!deja) l.put(cle);
+                        }
+                    } else if (ContactsContract.CommonDataKinds.Event.CONTENT_ITEM_TYPE.equals(mime)) {
+                        // DATA2 = type d'événement (3 = anniversaire), DATA1 = date « 1985-03-12 » ou « --03-12 »
+                        if (d1 != null && d2 != null && Integer.parseInt(d2) == ContactsContract.CommonDataKinds.Event.TYPE_BIRTHDAY) o.put("anniv", d1);
                     }
                 }
-            } finally { d.close(); }
+            } catch (NumberFormatException e) { /* date illisible : ignorée */ } finally { d.close(); }
             for (JSONObject o : par.values()) out.put(o);
         } catch (JSONException | SecurityException e) { /* liste partielle */ }
         return out.toString();
@@ -156,11 +218,11 @@ public class PontEnvoi {
     @JavascriptInterface public String listes() {
         JSONArray out = new JSONArray();
         Cursor c = base.getReadableDatabase().rawQuery(
-                "SELECT l.id, l.nom, (SELECT COUNT(*) FROM membres m WHERE m.liste_id=l.id) FROM listes l ORDER BY l.pos, l.id", null);
+                "SELECT l.id, l.nom, (SELECT COUNT(*) FROM membres m WHERE m.liste_id=l.id), l.type FROM listes l ORDER BY l.pos, l.id", null);
         try {
             while (c.moveToNext()) {
                 JSONObject o = new JSONObject();
-                o.put("id", c.getLong(0)); o.put("nom", c.getString(1)); o.put("n", c.getInt(2));
+                o.put("id", c.getLong(0)); o.put("nom", c.getString(1)); o.put("n", c.getInt(2)); o.put("type", c.getString(3));
                 out.put(o);
             }
         } catch (JSONException e) { /* ignoré */ } finally { c.close(); }
@@ -171,16 +233,20 @@ public class PontEnvoi {
         try {
             JSONObject o = new JSONObject();
             SQLiteDatabase db = base.getReadableDatabase();
-            Cursor c = db.rawQuery("SELECT nom FROM listes WHERE id=?", new String[]{String.valueOf(id)});
-            try { if (!c.moveToFirst()) return "null"; o.put("id", id); o.put("nom", c.getString(0)); } finally { c.close(); }
+            Cursor c = db.rawQuery("SELECT nom, type FROM listes WHERE id=?", new String[]{String.valueOf(id)});
+            try { if (!c.moveToFirst()) return "null"; o.put("id", id); o.put("nom", c.getString(0)); o.put("type", c.getString(1)); } finally { c.close(); }
             JSONArray m = new JSONArray();
-            Cursor d = db.rawQuery("SELECT contact_id, nom, prenom, surnom, numero, famille FROM membres WHERE liste_id=? ORDER BY pos, id",
+            Cursor d = db.rawQuery("SELECT contact_id, nom, prenom, surnom, numero, famille, email, champs, anniv FROM membres WHERE liste_id=? ORDER BY pos, id",
                     new String[]{String.valueOf(id)});
             try {
                 while (d.moveToNext()) {
                     JSONObject x = new JSONObject();
                     x.put("id", d.getString(0)); x.put("nom", d.getString(1)); x.put("prenom", d.getString(2));
                     x.put("surnom", d.getString(3)); x.put("numero", d.getString(4)); x.put("famille", d.getString(5));
+                    x.put("email", d.getString(6) == null ? "" : d.getString(6));
+                    String ch = d.getString(7);
+                    x.put("champs", ch == null || ch.isEmpty() ? new JSONObject() : new JSONObject(ch));
+                    x.put("anniv", d.getString(8) == null ? "" : d.getString(8));
                     m.put(x);
                 }
             } finally { d.close(); }
@@ -189,7 +255,7 @@ public class PontEnvoi {
         } catch (JSONException e) { return "null"; }
     }
 
-    /** Crée ou remplace une liste. json : {id?, nom, membres:[{id,nom,prenom,surnom,numero}]} */
+    /** Crée ou remplace une liste. json : {id?, nom, type, membres:[{id,nom,prenom,famille,surnom,numero,email,champs,anniv}]} */
     @JavascriptInterface public String sauverListe(String json) {
         SQLiteDatabase db = base.getWritableDatabase();
         db.beginTransaction();
@@ -199,18 +265,20 @@ public class PontEnvoi {
             if (id < 0) {
                 Cursor c = db.rawQuery("SELECT COALESCE(MAX(pos),0)+1 FROM listes", null);
                 int pos = 0; try { if (c.moveToFirst()) pos = c.getInt(0); } finally { c.close(); }
-                db.execSQL("INSERT INTO listes(nom,pos) VALUES(?,?)", new Object[]{o.getString("nom"), pos});
+                db.execSQL("INSERT INTO listes(nom,pos,type) VALUES(?,?,?)", new Object[]{o.getString("nom"), pos, o.optString("type", "perso")});
                 Cursor r = db.rawQuery("SELECT last_insert_rowid()", null);
                 try { r.moveToFirst(); id = r.getLong(0); } finally { r.close(); }
             } else {
-                db.execSQL("UPDATE listes SET nom=? WHERE id=?", new Object[]{o.getString("nom"), id});
+                db.execSQL("UPDATE listes SET nom=?, type=? WHERE id=?", new Object[]{o.getString("nom"), o.optString("type", "perso"), id});
                 db.execSQL("DELETE FROM membres WHERE liste_id=?", new Object[]{id});
             }
             JSONArray m = o.getJSONArray("membres");
             for (int i = 0; i < m.length(); i++) {
                 JSONObject x = m.getJSONObject(i);
-                db.execSQL("INSERT INTO membres(liste_id,contact_id,nom,prenom,famille,surnom,numero,pos) VALUES(?,?,?,?,?,?,?,?)",
-                        new Object[]{id, x.optString("id"), x.optString("nom"), x.optString("prenom"), x.optString("famille"), x.optString("surnom"), x.getString("numero"), i});
+                JSONObject champs = x.optJSONObject("champs");
+                db.execSQL("INSERT INTO membres(liste_id,contact_id,nom,prenom,famille,surnom,numero,pos,email,champs,anniv) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                        new Object[]{id, x.optString("id"), x.optString("nom"), x.optString("prenom"), x.optString("famille"), x.optString("surnom"), x.optString("numero", ""), i,
+                                x.optString("email"), champs == null ? "" : champs.toString(), x.optString("anniv")});
             }
             db.setTransactionSuccessful();
             return String.valueOf(id);
@@ -233,21 +301,24 @@ public class PontEnvoi {
     }
 
     // ---------------------------------------------------------------- campagnes
-    /** json : {titre, sim, delai, envois:[{nom,numero,texte,liste}]} -> identifiant de campagne. */
+    /** json : {titre, sim, delai, canal, quand, rappelMin, evenement, envois:[{nom,numero,texte,liste,objet}]} -> identifiant de campagne. */
     @JavascriptInterface public String creerCampagne(String json) {
         SQLiteDatabase db = base.getWritableDatabase();
         db.beginTransaction();
         try {
             JSONObject o = new JSONObject(json);
-            db.execSQL("INSERT INTO campagnes(titre,cree,sim,delai,etat) VALUES(?,?,?,?, 'prete')",
-                    new Object[]{o.optString("titre"), System.currentTimeMillis(), o.optInt("sim", -1), Math.max(1, o.optInt("delai", 4))});
+            long quand = o.optLong("quand", 0);
+            boolean programme = quand > System.currentTimeMillis() + 30000;
+            db.execSQL("INSERT INTO campagnes(titre,cree,sim,delai,etat,canal,quand,rappel_min,evenement) VALUES(?,?,?,?,?,?,?,?,?)",
+                    new Object[]{o.optString("titre"), System.currentTimeMillis(), o.optInt("sim", -1), Math.max(1, o.optInt("delai", 4)),
+                            programme ? "programmee" : "prete", o.optString("canal", "sms"), programme ? quand : 0, o.optInt("rappelMin", 0), o.optString("evenement")});
             Cursor r = db.rawQuery("SELECT last_insert_rowid()", null);
             long id; try { r.moveToFirst(); id = r.getLong(0); } finally { r.close(); }
             JSONArray e = o.getJSONArray("envois");
             for (int i = 0; i < e.length(); i++) {
                 JSONObject x = e.getJSONObject(i);
-                db.execSQL("INSERT INTO envois(campagne_id,nom,numero,texte,liste) VALUES(?,?,?,?,?)",
-                        new Object[]{id, x.optString("nom"), x.getString("numero"), x.getString("texte"), x.optString("liste")});
+                db.execSQL("INSERT INTO envois(campagne_id,nom,numero,texte,liste,objet) VALUES(?,?,?,?,?,?)",
+                        new Object[]{id, x.optString("nom"), x.optString("numero", ""), x.getString("texte"), x.optString("liste"), x.optString("objet")});
             }
             db.setTransactionSuccessful();
             return String.valueOf(id);
@@ -255,6 +326,7 @@ public class PontEnvoi {
     }
 
     @JavascriptInterface public String lancer(long id) {
+        if (!"sms".equals(canalDe(id))) return "{\"ok\":false,\"raison\":\"canal\"}"; // les autres canaux sont assistés : jamais envoyés par l'appli
         if (!a(Manifest.permission.SEND_SMS)) return "{\"ok\":false,\"raison\":\"permission\"}";
         if (ServiceEnvoi.campagneEnCours >= 0 && ServiceEnvoi.campagneEnCours != id)
             return "{\"ok\":false,\"raison\":\"occupe\"}";
@@ -291,6 +363,7 @@ public class PontEnvoi {
 
     @JavascriptInterface public void supprimerCampagne(long id) {
         if (ServiceEnvoi.campagneEnCours == id) return;
+        Programmation.annulerEnvoi(act, id);
         SQLiteDatabase db = base.getWritableDatabase();
         db.execSQL("DELETE FROM envois WHERE campagne_id=?", new Object[]{id});
         db.execSQL("DELETE FROM campagnes WHERE id=?", new Object[]{id});
@@ -298,13 +371,15 @@ public class PontEnvoi {
 
     @JavascriptInterface public String campagnes() {
         JSONArray out = new JSONArray();
+        // Un envoi programmé dont l'heure est largement passée sans être parti est « manqué » (téléphone éteint, alarme perdue…).
+        base.getWritableDatabase().execSQL("UPDATE campagnes SET etat='manquee' WHERE etat='programmee' AND quand<?", new Object[]{System.currentTimeMillis() - 10 * 60 * 1000L});
         Cursor c = base.getReadableDatabase().rawQuery(
-                "SELECT c.id, c.titre, c.cree, c.etat, (SELECT COUNT(*) FROM envois e WHERE e.campagne_id=c.id) FROM campagnes c ORDER BY c.id DESC LIMIT 50", null);
+                "SELECT c.id, c.titre, c.cree, c.etat, (SELECT COUNT(*) FROM envois e WHERE e.campagne_id=c.id), c.canal, c.quand FROM campagnes c ORDER BY c.id DESC LIMIT 200", null);
         try {
             while (c.moveToNext()) {
                 JSONObject o = new JSONObject();
                 o.put("id", c.getLong(0)); o.put("titre", c.getString(1)); o.put("cree", c.getLong(2));
-                o.put("etat", c.getString(3)); o.put("n", c.getInt(4));
+                o.put("etat", c.getString(3)); o.put("n", c.getInt(4)); o.put("canal", c.getString(5)); o.put("quand", c.getLong(6));
                 out.put(o);
             }
         } catch (JSONException e) { /* ignoré */ } finally { c.close(); }
@@ -316,25 +391,25 @@ public class PontEnvoi {
         try {
             SQLiteDatabase db = base.getReadableDatabase();
             JSONObject o = new JSONObject();
-            Cursor c = db.rawQuery("SELECT titre, cree, sim, delai, etat FROM campagnes WHERE id=?", new String[]{String.valueOf(id)});
+            Cursor c = db.rawQuery("SELECT titre, cree, sim, delai, etat, canal, quand FROM campagnes WHERE id=?", new String[]{String.valueOf(id)});
             try {
                 if (!c.moveToFirst()) return "null";
                 o.put("id", id); o.put("titre", c.getString(0)); o.put("cree", c.getLong(1));
-                o.put("sim", c.getInt(2)); o.put("delai", c.getInt(3)); o.put("etat", c.getString(4));
+                o.put("sim", c.getInt(2)); o.put("delai", c.getInt(3)); o.put("etat", c.getString(4)); o.put("canal", c.getString(5)); o.put("quand", c.getLong(6));
             } finally { c.close(); }
             JSONObject compte = new JSONObject();
             Cursor k = db.rawQuery("SELECT etat, COUNT(*) FROM envois WHERE campagne_id=? GROUP BY etat", new String[]{String.valueOf(id)});
             try { while (k.moveToNext()) compte.put(k.getString(0), k.getInt(1)); } finally { k.close(); }
             o.put("compte", compte);
             JSONArray l = new JSONArray();
-            Cursor e = db.rawQuery("SELECT id, nom, numero, texte, etat, detail, parts_total, liste FROM envois WHERE campagne_id=? ORDER BY id",
+            Cursor e = db.rawQuery("SELECT id, nom, numero, texte, etat, detail, parts_total, liste, objet FROM envois WHERE campagne_id=? ORDER BY id",
                     new String[]{String.valueOf(id)});
             try {
                 while (e.moveToNext()) {
                     JSONObject x = new JSONObject();
                     x.put("id", e.getLong(0)); x.put("nom", e.getString(1)); x.put("numero", e.getString(2));
                     x.put("texte", e.getString(3)); x.put("etat", e.getString(4)); x.put("detail", e.getString(5));
-                    x.put("morceaux", e.getInt(6)); x.put("liste", e.getString(7));
+                    x.put("morceaux", e.getInt(6)); x.put("liste", e.getString(7)); x.put("objet", e.getString(8) == null ? "" : e.getString(8));
                     l.put(x);
                 }
             } finally { e.close(); }
@@ -343,6 +418,87 @@ public class PontEnvoi {
             o.put("pause", ServiceEnvoi.pause);
             return o.toString();
         } catch (JSONException e) { return "null"; }
+    }
+
+    // ---------------------------------------------------------------- programmation et rappels
+    private String canalDe(long id) {
+        Cursor c = base.getReadableDatabase().rawQuery("SELECT canal FROM campagnes WHERE id=?", new String[]{String.valueOf(id)});
+        try { return c.moveToFirst() ? c.getString(0) : "sms"; } finally { c.close(); }
+    }
+
+    /** Programme l'envoi d'une campagne à l'heure `quand` (ms). Retourne {ok, exacte}. */
+    @JavascriptInterface public String programmer(long id, long quand, int rappelMin) {
+        if (quand <= System.currentTimeMillis()) return "{\"ok\":false,\"exacte\":false}";
+        try {
+            boolean exacte = Programmation.planifierEnvoi(act, id, quand, rappelMin);
+            base.getWritableDatabase().execSQL("UPDATE campagnes SET etat='programmee', quand=?, rappel_min=? WHERE id=?", new Object[]{quand, rappelMin, id});
+            return "{\"ok\":true,\"exacte\":" + exacte + "}";
+        } catch (RuntimeException e) { return "{\"ok\":false,\"exacte\":false}"; }
+    }
+
+    /** Annule l'alarme ; la campagne redevient « prête » (on peut la lancer à la main). */
+    @JavascriptInterface public void deprogrammer(long id) {
+        Programmation.annulerEnvoi(act, id);
+        base.getWritableDatabase().execSQL("UPDATE campagnes SET etat='prete' WHERE id=? AND etat IN ('programmee','manquee')", new Object[]{id});
+    }
+
+    /** Rappel d'un événement : notification à l'heure dite, même appli fermée. */
+    @JavascriptInterface public void programmerRappel(String id, long quand, String titre, String texte) {
+        base.getWritableDatabase().execSQL("INSERT OR REPLACE INTO rappels(id,quand,titre,texte) VALUES(?,?,?,?)", new Object[]{id, quand, titre, texte});
+        Programmation.planifierRappel(act, id, quand, titre, texte);
+    }
+
+    @JavascriptInterface public void annulerRappel(String id) {
+        base.getWritableDatabase().execSQL("DELETE FROM rappels WHERE id=?", new Object[]{id});
+        Programmation.annulerRappel(act, id);
+    }
+
+    // ---------------------------------------------------------------- canaux assistés (jamais automatisés)
+    /**
+     * Ouvre une autre appli avec le message prêt ; l'utilisateur touche lui-même « Envoyer ».
+     * canal : whatsapp | email | partage. Retourne {ok} ou {ok:false, raison:'absent'|'erreur'}.
+     */
+    @JavascriptInterface public String ouvrirCanal(String canal, String dest, String texte, String objet) {
+        try {
+            Intent i;
+            if ("whatsapp".equals(canal)) {
+                String chiffres = dest == null ? "" : dest.replaceAll("[^0-9]", "");
+                i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + chiffres + "?text=" + Uri.encode(texte)));
+                i.setPackage("com.whatsapp");
+                try { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); act.startActivity(i); return "{\"ok\":true}"; }
+                catch (ActivityNotFoundException e) { // WhatsApp Business ?
+                    i.setPackage("com.whatsapp.w4b");
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); act.startActivity(i); return "{\"ok\":true}";
+                }
+            } else if ("email".equals(canal)) {
+                i = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:" + (dest == null ? "" : dest)));
+                i.putExtra(Intent.EXTRA_SUBJECT, objet == null ? "" : objet);
+                i.putExtra(Intent.EXTRA_TEXT, texte);
+            } else { // partage : Telegram, Signal, SMS de groupe… au choix de l'utilisateur
+                i = Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texte), "Envoyer avec");
+            }
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            act.startActivity(i);
+            return "{\"ok\":true}";
+        } catch (ActivityNotFoundException e) { return "{\"ok\":false,\"raison\":\"absent\"}"; }
+        catch (RuntimeException e) { return "{\"ok\":false,\"raison\":\"erreur\"}"; }
+    }
+
+    /** L'utilisateur confirme à la main qu'un envoi assisté est fait (envoye) ou le passe (annule). */
+    @JavascriptInterface public void marquerEnvoi(long envoiId, String etat, String detail) {
+        if (!"envoye".equals(etat) && !"annule".equals(etat)) return;
+        base.getWritableDatabase().execSQL("UPDATE envois SET etat=?, detail=?, tente=? WHERE id=? AND etat='attente'",
+                new Object[]{etat, detail == null || detail.isEmpty() ? null : detail, System.currentTimeMillis(), envoiId});
+        // la campagne est terminée quand plus rien n'attend
+        base.getWritableDatabase().execSQL("UPDATE campagnes SET etat='terminee' WHERE id=(SELECT campagne_id FROM envois WHERE id=?) "
+                + "AND canal<>'sms' AND NOT EXISTS (SELECT 1 FROM envois e WHERE e.campagne_id=campagnes.id AND e.etat='attente')", new Object[]{envoiId});
+    }
+
+    @JavascriptInterface public void copier(final String texte) {
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("message", texte));
+        } });
     }
 
     // ---------------------------------------------------------------- petits réglages
