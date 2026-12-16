@@ -216,3 +216,7 @@ details.plie > summary { min-height: var(--cible); display: flex; align-items: c
 .revue-fin .gros { font-size: 56px; }
 .carte.assiste { display: flex; flex-direction: column; align-items: center; text-align: center; }
 .carte.assiste .apercu-texte { width: 100%; text-align: left; }
+
+/* Retours : deux boutons « A répondu » / « Pas de réponse » dans une ligne, cibles de 44 px */
+.segments.retour { margin: 8px 0 0; }
+.segments.retour .segment { min-height: 44px; font-size: 14px; }

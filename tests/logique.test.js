@@ -130,5 +130,22 @@ egal('partage sans numéro', L.envoyable(cp[0]), true);
 const gm = L.importerContacts(L.parseCsv('Prénom,Nom,E-mail\nAnne,Roy,anne@exemple.fr\nZoé,Lin,\n'), '33');
 egal('import e-mail seul', [gm.contacts.length, gm.contacts[0].emails, gm.ignores], [1, ['anne@exemple.fr'], 1]);
 
+// ---- retours : qui répond, qui ne répond pas
+const env = (nom, num, etat, retour, liste) => ({ nom: nom, numero: num, etat: etat, retour: retour, liste: liste || 'Amis' });
+const rt = L.retours([
+  { envois: [env('Anne', '+33 6 11 22 33 44', 'envoye', 'oui'), env('Paul', '06 55 66 77 88', 'livre', 'non'), env('Zoé', '0699887766', 'envoye', ''), env('Échec', '0600000000', 'echec', ''), env('Luc', '0611000000', 'envoye', 'oui', 'Famille')] },
+  { envois: [env('Anne', '0611223344', 'envoye', 'non'), env('Paul', '+33655667788', 'envoye', 'non'), env('Luc', '0611000000', 'envoye', 'oui', 'Famille')] }
+]);
+egal('retours : partis / oui / non / inconnu', [rt.totaux.parti, rt.totaux.oui, rt.totaux.non, rt.totaux.inconnu], [8 - 1, 3, 3, 1]);
+egal('retours : un échec ne compte pas', rt.totaux.parti, 7);
+egal('retours : taux sur les renseignés seulement', rt.taux, 50);
+egal('retours : même contact regroupé par numéro', rt.repondent.concat(rt.parfois, rt.silencieux).length + rt.inconnus, 4);
+egal('retours : Luc répond toujours', rt.repondent.map(x => x.nom + x.taux), ['Luc100']);
+egal('retours : Anne répond parfois', rt.parfois.map(x => x.nom + x.taux), ['Anne50']);
+egal('retours : Paul ne répond jamais', rt.silencieux.map(x => x.nom + ':' + x.non), ['Paul:2']);
+egal('retours : Zoé inconnue, jamais comptée comme silence', [rt.inconnus, rt.silencieux.length], [1, 1]);
+egal('retours : par liste', rt.parListe.map(x => x.liste + x.taux), ['Famille100', 'Amis25']);
+egal('retours : rien de renseigné => pas de taux', L.retours([{ envois: [env('A', '0611', 'envoye', '')] }]).taux, null);
+
 console.log(ok + ' réussis, ' + ko + ' échec(s)');
 process.exit(ko ? 1 : 0);

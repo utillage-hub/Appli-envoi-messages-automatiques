@@ -1,4 +1,4 @@
-# Pont Android « NBEnvoi » — version 0.2
+# Pont Android « NBEnvoi » — version 0.3
 
 Toutes les méthodes renvoient du JSON (texte). Le casser = version majeure. Le faux pont `tests/mock-pont.js` implémente la même interface (essais et démo).
 
@@ -19,9 +19,11 @@ Toutes les méthodes renvoient du JSON (texte). Le casser = version majeure. Le 
 | `ouvrirCanal(canal, dest, texte, objet)` | mode assisté : `whatsapp` (wa.me, WhatsApp ou Business), `email` (mailto), `partage` (feuille de partage) → `{ok}` ou `{ok:false, raison:"absent"|"erreur"}`. L'utilisateur touche lui-même « Envoyer ». |
 | `marquerEnvoi(envoiId, etat, detail)` | confirmation à la main d'un envoi assisté (`envoye` ou `annule`) |
 | `copier(texte)` | presse-papiers |
+| `marquerRetour(envoiId, valeur)` | qui a répondu : `oui`, `non` ou `` (inconnu) ; `campagne(id)` renvoie `retour`, `retourLe`, `tente` par envoi |
+| `demanderLectureSms()` `verifierRetours()` | **facultatif** (permission `READ_SMS`, `etat().lectureSms`) : repère les réponses reçues en lisant l'expéditeur et la date seulement, jamais le texte. `oui` dès qu'un SMS arrive après l'envoi ; `non` (détecté) après 72 h sans réponse, révisable ; ne touche jamais à un retour noté à la main. → `{ok, oui, non}` ou `{ok:false, raison:"permission"}` |
 | `reglage(cle)` `regler(cle, valeur)` | petits réglages (sert aussi de stockage à l'outil de débogage) |
 
 États d'un envoi : `attente`, `en_cours`, `envoye`, `livre`, `echec`, `incertain`, `annule`.
 États d'une campagne : `prete`, `en_cours`, `pause`, `terminee`, `arretee`, `programmee`, `manquee`.
 Côté page : `window.auPermissions()`, `window.auRetourAppli()`, `window.auRetour()` (renvoie true si le Retour est consommé).
-Base de données : version 2 (types de liste, champs personnalisés, canaux, programmation, table `rappels`).
+Base de données : version 3 (types de liste, champs personnalisés, canaux, programmation, table `rappels`, retours : `retour`, `retour_le`, `retour_src` sur `envois`).

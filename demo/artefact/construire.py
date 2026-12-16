@@ -22,7 +22,7 @@ def script(nom):
 def en_ligne(m):
     return script(os.path.join(web, m.group(1)))
 html = re.sub(r'<script src="([^"]+)"></script>', en_ligne, html)
-html = html.replace('<script>\n/*', script(os.path.join(ici, '..', '..', 'tests', 'mock-pont.js')) + '\n<script>\n/*', 1)
+html = html.replace('<script>\n/*', script(os.path.join(ici, '..', '..', 'tests', 'mock-pont.js')) + '\n<script>NBEnvoiMock.amorcerHistorique();</script>\n<script>\n/*', 1)
 html = html.replace('</body>', "<script>document.addEventListener('keydown',function(e){if(e.key==='Escape'&&window.auRetour)window.auRetour();});</script>\n</body>")
 os.makedirs(os.path.join(ici, 'build'), exist_ok=True)
 sortie = os.path.join(ici, 'build', 'index.html')

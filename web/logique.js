@@ -358,12 +358,49 @@
     };
   }
 
+  // ---------------------------------------------------------------- retours : qui répond, qui ne répond pas
+  function cleNumero(n) { var d = String(n || '').replace(/[^0-9]/g, ''); return d.length > 9 ? d.slice(-9) : d; }
+  // Un message compte s'il est parti (envoyé ou remis). e.retour : « oui », « non » ou vide (inconnu : jamais compté comme un silence).
+  function retours(campagnes) {
+    var tot = { parti: 0, oui: 0, non: 0, inconnu: 0 }, contacts = {}, listes = {};
+    campagnes.forEach(function (c) {
+      (c.envois || []).forEach(function (e) {
+        if (e.etat !== 'envoye' && e.etat !== 'livre') return;
+        var r = e.retour === 'oui' || e.retour === 'non' ? e.retour : 'inconnu';
+        tot.parti++; tot[r]++;
+        var k = cleNumero(e.numero) || String(e.nom || '?');
+        var x = contacts[k] = contacts[k] || { nom: e.nom || e.numero, numero: e.numero, envois: 0, oui: 0, non: 0, inconnu: 0 };
+        if (e.nom && !x.nom) x.nom = e.nom;
+        x.envois++; x[r]++;
+        var l = e.liste || '(sans liste)';
+        var y = listes[l] = listes[l] || { liste: l, oui: 0, non: 0, inconnu: 0 };
+        y[r]++;
+      });
+    });
+    function taux(o) { var n = o.oui + o.non; return n ? Math.round(o.oui * 100 / n) : null; }
+    var tous = Object.keys(contacts).map(function (k) {
+      var x = contacts[k]; x.taux = taux(x);
+      x.statut = x.oui + x.non === 0 ? 'inconnu' : (x.oui === 0 ? 'silencieux' : (x.oui * 2 > x.oui + x.non ? 'repond' : 'parfois'));
+      return x;
+    });
+    function par(f) { return function (a, b) { return f(b) - f(a) || String(a.nom).localeCompare(String(b.nom)); }; }
+    return {
+      totaux: tot, renseignes: tot.oui + tot.non, taux: taux(tot),
+      repondent: tous.filter(function (x) { return x.statut === 'repond'; }).sort(par(function (x) { return x.taux * 1000 + x.oui; })),
+      parfois: tous.filter(function (x) { return x.statut === 'parfois'; }).sort(par(function (x) { return x.taux * 1000 + x.oui; })),
+      silencieux: tous.filter(function (x) { return x.statut === 'silencieux'; }).sort(par(function (x) { return x.non; })),
+      inconnus: tous.filter(function (x) { return x.statut === 'inconnu'; }).length,
+      parListe: Object.keys(listes).map(function (k) { var y = listes[k]; y.taux = taux(y); return y; })
+        .filter(function (y) { return y.taux !== null; }).sort(function (a, b) { return b.taux - a.taux; })
+    };
+  }
+
   var API = {
     compter: compter, simplifier: simplifier, normaliser: normaliser, joli: joli, cle: cle,
     appliquer: appliquer, champsLibres: champsLibres, anneeVoeux: anneeVoeux, ajouterStop: ajouterStop, MENTION_STOP: MENTION_STOP,
     parseCsv: parseCsv, parseAnniv: parseAnniv, importerContacts: importerContacts,
     prochainAnniv: prochainAnniv, anniversairesProches: anniversairesProches,
-    preparer: preparer, envoyable: envoyable, totalMorceaux: totalMorceaux, formatDuree: formatDuree, statistiques: statistiques,
+    preparer: preparer, envoyable: envoyable, totalMorceaux: totalMorceaux, formatDuree: formatDuree, statistiques: statistiques, retours: retours, cleNumero: cleNumero,
     variablesInconnues: function (modele) { return []; } // conservé pour compatibilité : tout nom inconnu est un champ libre
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = API;

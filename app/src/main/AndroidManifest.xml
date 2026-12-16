@@ -4,6 +4,8 @@
     <!-- Aucune permission INTERNET : rien ne sort du téléphone. -->
     <uses-permission android:name="android.permission.SEND_SMS" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Facultatif : repérer qui a répondu (expéditeur et date seulement, jamais le texte). Demandé uniquement si l'utilisateur active la détection. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />

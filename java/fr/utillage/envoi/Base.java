@@ -28,7 +28,7 @@ public class Base extends SQLiteOpenHelper {
         return instance;
     }
 
-    private Base(Context c) { super(c, "envoi.db", null, 2); }
+    private Base(Context c) { super(c, "envoi.db", null, 3); }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE listes (id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL DEFAULT 'perso')");
@@ -42,7 +42,7 @@ public class Base extends SQLiteOpenHelper {
                 + "nom TEXT, numero TEXT NOT NULL, texte TEXT NOT NULL, liste TEXT, "
                 + "etat TEXT NOT NULL DEFAULT 'attente', detail TEXT, parts_total INTEGER NOT NULL DEFAULT 0, "
                 + "parts_ok INTEGER NOT NULL DEFAULT 0, parts_ko INTEGER NOT NULL DEFAULT 0, parts_livrees INTEGER NOT NULL DEFAULT 0, "
-                + "tente INTEGER, objet TEXT)");
+                + "tente INTEGER, objet TEXT, retour TEXT, retour_le INTEGER, retour_src TEXT)");
         db.execSQL("CREATE INDEX idx_envois_camp ON envois(campagne_id, etat)");
         db.execSQL("CREATE TABLE reglages (cle TEXT PRIMARY KEY, valeur TEXT)");
         db.execSQL("CREATE TABLE rappels (id TEXT PRIMARY KEY, quand INTEGER NOT NULL, titre TEXT, texte TEXT)");
@@ -61,6 +61,11 @@ public class Base extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE campagnes ADD COLUMN evenement TEXT");
             db.execSQL("ALTER TABLE envois ADD COLUMN objet TEXT");
             db.execSQL("CREATE TABLE rappels (id TEXT PRIMARY KEY, quand INTEGER NOT NULL, titre TEXT, texte TEXT)");
+        }
+        if (a < 3) { // retours : qui a répondu (oui / non / inconnu), à la main ou détecté
+            db.execSQL("ALTER TABLE envois ADD COLUMN retour TEXT");
+            db.execSQL("ALTER TABLE envois ADD COLUMN retour_le INTEGER");
+            db.execSQL("ALTER TABLE envois ADD COLUMN retour_src TEXT");
         }
     }
 

@@ -51,6 +51,7 @@ public class PontEnvoi {
             o.put("sms", a(Manifest.permission.SEND_SMS));
             o.put("contacts", a(Manifest.permission.READ_CONTACTS));
             o.put("telephone", a(Manifest.permission.READ_PHONE_STATE));
+            o.put("lectureSms", a(Manifest.permission.READ_SMS));
             o.put("notif", Build.VERSION.SDK_INT < 33 || a("android.permission.POST_NOTIFICATIONS"));
             o.put("telephonie", act.getPackageManager().hasSystemFeature(PackageManager.FEATURE_TELEPHONY));
             o.put("alarmesExactes", Programmation.exactAutorise(act));
@@ -402,7 +403,7 @@ public class PontEnvoi {
             try { while (k.moveToNext()) compte.put(k.getString(0), k.getInt(1)); } finally { k.close(); }
             o.put("compte", compte);
             JSONArray l = new JSONArray();
-            Cursor e = db.rawQuery("SELECT id, nom, numero, texte, etat, detail, parts_total, liste, objet FROM envois WHERE campagne_id=? ORDER BY id",
+            Cursor e = db.rawQuery("SELECT id, nom, numero, texte, etat, detail, parts_total, liste, objet, retour, retour_le, tente FROM envois WHERE campagne_id=? ORDER BY id",
                     new String[]{String.valueOf(id)});
             try {
                 while (e.moveToNext()) {
@@ -410,6 +411,7 @@ public class PontEnvoi {
                     x.put("id", e.getLong(0)); x.put("nom", e.getString(1)); x.put("numero", e.getString(2));
                     x.put("texte", e.getString(3)); x.put("etat", e.getString(4)); x.put("detail", e.getString(5));
                     x.put("morceaux", e.getInt(6)); x.put("liste", e.getString(7)); x.put("objet", e.getString(8) == null ? "" : e.getString(8));
+                    x.put("retour", e.getString(9) == null ? "" : e.getString(9)); x.put("retourLe", e.getLong(10)); x.put("tente", e.getLong(11));
                     l.put(x);
                 }
             } finally { e.close(); }
@@ -499,6 +501,73 @@ public class PontEnvoi {
             ClipboardManager cm = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("message", texte));
         } });
+    }
+
+    // ---------------------------------------------------------------- retours : qui répond, qui ne répond pas
+    /** Marque à la main si le destinataire a répondu : « oui », « non » ou « » (inconnu, la détection peut reprendre la main). */
+    @JavascriptInterface public void marquerRetour(long envoiId, String valeur) {
+        if (!"oui".equals(valeur) && !"non".equals(valeur) && !"".equals(valeur)) return;
+        boolean vide = "".equals(valeur);
+        base.getWritableDatabase().execSQL("UPDATE envois SET retour=?, retour_le=?, retour_src=? WHERE id=?",
+                new Object[]{valeur, vide ? 0 : System.currentTimeMillis(), vide ? null : "main", envoiId});
+    }
+
+    /** Demande à Android l'autorisation de LIRE LES SMS REÇUS. Facultatif : sert seulement à repérer les réponses. */
+    @JavascriptInterface public void demanderLectureSms() {
+        if (Build.VERSION.SDK_INT < 23 || a(Manifest.permission.READ_SMS)) return;
+        act.runOnUiThread(new Runnable() { @Override public void run() {
+            act.requestPermissions(new String[]{Manifest.permission.READ_SMS}, 8);
+        } });
+    }
+
+    private static String cle9(String numero) {
+        String d = numero == null ? "" : numero.replaceAll("[^0-9]", "");
+        return d.length() > 9 ? d.substring(d.length() - 9) : d;
+    }
+
+    /**
+     * Cherche dans les SMS reçus une réponse de chaque destinataire, postérieure à l'envoi. On ne lit QUE l'expéditeur et la date,
+     * jamais le texte. « oui » dès qu'une réponse existe ; « non » (détecté) au bout de 72 h sans réponse, révisable si une réponse tardive arrive.
+     * Ne touche jamais à un retour marqué à la main. Retourne {ok, oui, non} ou {ok:false, raison:"permission"}.
+     */
+    @JavascriptInterface public String verifierRetours() {
+        if (!a(Manifest.permission.READ_SMS)) return "{\"ok\":false,\"raison\":\"permission\"}";
+        SQLiteDatabase db = base.getWritableDatabase();
+        List<long[]> idsTente = new ArrayList<>(); List<String> cles = new ArrayList<>(); List<String> etats = new ArrayList<>();
+        Cursor c = db.rawQuery("SELECT e.id, e.numero, e.tente, e.retour FROM envois e JOIN campagnes g ON g.id=e.campagne_id "
+                + "WHERE g.canal='sms' AND e.etat IN ('envoye','livre') AND e.tente IS NOT NULL AND e.tente>0 "
+                + "AND (e.retour IS NULL OR e.retour='' OR (e.retour='non' AND e.retour_src='auto')) ORDER BY e.tente LIMIT 5000", null);
+        try {
+            while (c.moveToNext()) { idsTente.add(new long[]{c.getLong(0), c.getLong(2)}); cles.add(cle9(c.getString(1))); etats.add(c.getString(3)); }
+        } finally { c.close(); }
+        int oui = 0, non = 0;
+        if (idsTente.isEmpty()) return "{\"ok\":true,\"oui\":0,\"non\":0}";
+        Map<String, List<Long>> recus = new HashMap<>();
+        try {
+            Cursor r = act.getContentResolver().query(android.provider.Telephony.Sms.Inbox.CONTENT_URI,
+                    new String[]{"address", "date"}, "date>?", new String[]{String.valueOf(idsTente.get(0)[1])}, "date ASC");
+            if (r != null) try {
+                while (r.moveToNext()) {
+                    String k = cle9(r.getString(0));
+                    if (k.length() < 6) continue; // numéro court ou nom d'expéditeur : pas un contact
+                    List<Long> l = recus.get(k);
+                    if (l == null) { l = new ArrayList<>(); recus.put(k, l); }
+                    l.add(r.getLong(1));
+                }
+            } finally { if (r != null) r.close(); }
+        } catch (SecurityException e) { return "{\"ok\":false,\"raison\":\"permission\"}"; }
+        long maintenant = System.currentTimeMillis();
+        for (int i = 0; i < idsTente.size(); i++) {
+            long id = idsTente.get(i)[0], tente = idsTente.get(i)[1], trouve = 0;
+            List<Long> l = recus.get(cles.get(i));
+            if (l != null) for (Long d : l) if (d > tente) { trouve = d; break; }
+            if (trouve > 0) {
+                db.execSQL("UPDATE envois SET retour='oui', retour_le=?, retour_src='auto' WHERE id=?", new Object[]{trouve, id}); oui++;
+            } else if ((etats.get(i) == null || etats.get(i).isEmpty()) && maintenant - tente > 72L * 3600 * 1000) {
+                db.execSQL("UPDATE envois SET retour='non', retour_le=?, retour_src='auto' WHERE id=?", new Object[]{maintenant, id}); non++;
+            }
+        }
+        return "{\"ok\":true,\"oui\":" + oui + ",\"non\":" + non + "}";
     }
 
     // ---------------------------------------------------------------- petits réglages

@@ -48,6 +48,7 @@
     z.appendChild(el('label', { class: 'champ' }, ['Période', sel]));
     var limite = periode ? Date.now() - periode * 86400000 : 0;
     var camps = E.campagnes.filter(function (c) { return c.etat !== 'programmee' && (!limite || c.cree >= limite) && c.titre !== 'Essai'; }).slice(0, 80);
+    if (Date.now() - derniereDetection > 600000 && j(P.etat(), {}).lectureSms) { derniereDetection = Date.now(); P.verifierRetours(); }
     var detail = camps.map(function (c) { var d = j(P.campagne(c.id), null); return d ? { id: c.id, titre: d.titre, cree: d.cree, etat: d.etat, canal: c.canal || 'sms', envois: d.envois } : null; }).filter(function (x) { return x; });
     var s = L.statistiques(detail);
     if (!s.totaux.total) { z.appendChild(UI.vide('📊', 'Pas encore de statistiques', 'Elles apparaissent dès le premier envoi sur cette période.')); return; }
@@ -83,7 +84,115 @@
       s.parCanal.forEach(function (c) { c4.appendChild(el('div', { class: 'ligne' }, [el('div', { class: 'corps', texte: NOMS_CANAL[c.canal] || c.canal }), el('strong', { texte: c.ok + ' / ' + c.total })])); });
       z.appendChild(c4);
     }
-    z.appendChild(el('p', { class: 'doux petit', texte: '« Envoyé » = pris en charge par le réseau ; « Remis » = accusé de réception de l\'opérateur (pas toujours fourni). Un contact qui a répondu STOP n\'est pas détecté automatiquement : ajoutez-le dans « Désinscrits » (menu ⋮).' }));
+    blocRetours(z, detail);
+    z.appendChild(el('p', { class: 'doux petit', texte: '« Envoyé » = pris en charge par le réseau ; « Remis » = accusé de réception de l\'opérateur (pas toujours fourni). Une réponse STOP n\'est pas reconnue comme telle : ajoutez la personne dans « Désinscrits » (menu ⋮).' }));
+  }
+
+  // ------------------------------------------------------------ retours : qui répond, qui ne répond pas
+  var derniereDetection = 0;
+  function parti(e) { return e.etat === 'envoye' || e.etat === 'livre'; }
+
+  // Deux boutons « A répondu » / « Pas de réponse » ; retoucher le bouton actif remet « inconnu ».
+  function boutonsRetour(e, apres) {
+    var seg = el('div', { class: 'segments retour', role: 'group', 'aria-label': 'A-t-il répondu ?' });
+    [['oui', 'A répondu'], ['non', 'Pas de réponse']].forEach(function (o) {
+      var actif = e.retour === o[0];
+      seg.appendChild(el('button', { class: 'segment', 'aria-pressed': actif ? 'true' : 'false', texte: o[1], onclick: function () {
+        var v = actif ? '' : o[0]; P.marquerRetour(e.id, v); e.retour = v; apres(); } }));
+    });
+    return seg;
+  }
+
+  // Liste d'une campagne : on indique pour chaque personne si elle a répondu.
+  function feuilleRetours(cid, apres) {
+    var f = UI.feuille('Qui a répondu ?', null, function () { if (apres) apres(); });
+    function dessiner() {
+      var c = j(P.campagne(cid), null), z = vider(f.corps), pied = vider(f.pied);
+      if (!c) { z.appendChild(el('p', { texte: 'Envoi introuvable.' })); return; }
+      var lignes = c.envois.filter(parti);
+      var oui = lignes.filter(function (e) { return e.retour === 'oui'; }).length, non = lignes.filter(function (e) { return e.retour === 'non'; }).length;
+      var inconnus = lignes.length - oui - non;
+      z.appendChild(el('h3', { texte: c.titre }));
+      if (!lignes.length) { z.appendChild(el('p', { class: 'doux', texte: 'Aucun message n\'est encore parti dans cet envoi.' })); return; }
+      z.appendChild(el('p', { class: 'doux', role: 'status', texte: oui + ' ont répondu · ' + non + ' sans réponse · ' + inconnus + ' à renseigner' }));
+      z.appendChild(el('p', { class: 'doux petit', texte: 'Ce que vous ne renseignez pas reste « inconnu » : ce n\'est jamais compté comme un silence.' }));
+      lignes.slice().sort(function (a, b) { return (a.retour ? 1 : 0) - (b.retour ? 1 : 0); }).forEach(function (e) {
+        z.appendChild(el('div', { class: 'carte' }, [el('div', { class: 'nom', texte: e.nom || e.numero }), el('div', { class: 'sous', texte: L.joli(e.numero) + (e.liste ? ' · ' + e.liste : '') }), boutonsRetour(e, dessiner)]));
+      });
+      if (inconnus) pied.appendChild(UI.bouton('Les ' + inconnus + ' restants : pas de réponse', 'grandit', function () {
+        UI.confirmer('Marquer les restants ?', inconnus + ' personne' + (inconnus > 1 ? 's' : '') + ' seront notées « pas de réponse ». Vous pourrez toujours corriger une par une.', 'Marquer', function () {
+          lignes.forEach(function (e) { if (!e.retour) P.marquerRetour(e.id, 'non'); }); dessiner(); });
+      }));
+      pied.appendChild(UI.bouton('Fermer', 'principal grandit', function () { f.fermer(); }));
+    }
+    dessiner();
+  }
+
+  function choisirCampagneRetours(detail) {
+    var avec = detail.filter(function (c) { return c.envois.some(parti); });
+    if (!avec.length) { UI.info('Rien à renseigner', 'Aucun message n\'est encore parti sur cette période.'); return; }
+    if (avec.length === 1) { feuilleRetours(avec[0].id, App.vue); return; }
+    var f = UI.feuille('Quel envoi ?', null, function () { App.vue(); });
+    avec.forEach(function (c) {
+      var p = c.envois.filter(parti), reste = p.filter(function (e) { return e.retour !== 'oui' && e.retour !== 'non'; }).length;
+      var ouvrirCe = function () { f.fermer(); feuilleRetours(c.id, App.vue); };
+      f.corps.appendChild(el('div', { class: 'carte cliquable', role: 'button', tabindex: '0', onclick: ouvrirCe, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ouvrirCe(); } } },
+        [el('div', { class: 'rang nowrap' }, [el('div', { class: 'grandit' }, [el('div', { class: 'nom', texte: c.titre || 'Envoi' }),
+          el('div', { class: 'doux petit', texte: reste ? reste + ' à renseigner sur ' + p.length : 'Tout est renseigné · ' + p.length })]), el('span', { 'aria-hidden': 'true', texte: '›' })])]));
+    });
+  }
+
+  function ligneContact(x) {
+    var rep = x.oui + ' réponse' + (x.oui > 1 ? 's' : '') + ' sur ' + (x.oui + x.non) + ' message' + (x.oui + x.non > 1 ? 's' : '');
+    return el('div', { class: 'ligne' }, [el('div', { class: 'corps' }, [el('div', { class: 'nom', texte: x.nom || L.joli(x.numero) }), el('div', { class: 'sous', texte: rep + (x.inconnu ? ' · ' + x.inconnu + ' à renseigner' : '') })]),
+      el('strong', { texte: x.taux + ' %' })]);
+  }
+  function carteContacts(titre, aide, liste, z) {
+    if (!liste.length) return;
+    var c = el('div', { class: 'carte' }, [el('h3', { texte: titre + ' (' + liste.length + ')' }), el('p', { class: 'doux petit', texte: aide })]);
+    liste.slice(0, 8).forEach(function (x) { c.appendChild(ligneContact(x)); });
+    if (liste.length > 8) c.appendChild(el('p', { class: 'doux petit', texte: '… et ' + (liste.length - 8) + ' autre' + (liste.length - 8 > 1 ? 's' : '') + '.' }));
+    z.appendChild(c);
+  }
+
+  function blocRetours(z, detail) {
+    var r = L.retours(detail), t = r.totaux;
+    if (!t.parti) return;
+    z.appendChild(el('h2', { texte: 'Qui répond ?' }));
+    z.appendChild(el('p', { class: 'doux', texte: r.renseignes ? r.taux + ' % des personnes renseignées ont répondu.' : 'Rien n\'est encore renseigné : indiquez qui a répondu pour voir les statistiques.' }));
+    z.appendChild(el('div', { class: 'kpis' }, [UI.kpi('Ont répondu', String(t.oui), '', 'sur ' + r.renseignes + ' renseignés'), UI.kpi('Sans réponse', String(t.non), '', 'aucune réponse reçue'), UI.kpi('À renseigner', String(t.inconnu), '', 'ni oui, ni non')]));
+    if (t.inconnu) z.appendChild(el('p', { class: 'doux petit', texte: 'Un message dont le retour est « à renseigner » ne compte ni comme réponse ni comme silence.' }));
+
+    var perm = j(P.etat(), {});
+    var rang = el('div', { class: 'rang' }, [UI.bouton('Renseigner qui a répondu', 'principal grandit', function () { choisirCampagneRetours(detail); })]);
+    if (perm.lectureSms) {
+      rang.appendChild(UI.bouton('Chercher les réponses SMS', 'grandit', function () {
+        var v = j(P.verifierRetours(), { ok: false }); derniereDetection = Date.now();
+        UI.toast(v.ok ? (v.oui ? v.oui + ' réponse' + (v.oui > 1 ? 's' : '') + ' trouvée' + (v.oui > 1 ? 's' : '') + '.' : 'Aucune nouvelle réponse trouvée.') : 'Lecture impossible : autorisation refusée.'); App.vue(); }));
+    } else {
+      rang.appendChild(UI.bouton('Détecter les réponses SMS', 'grandit', function () {
+        UI.confirmer('Repérer les réponses automatiquement ?', 'L\'appli lira, dans vos SMS reçus, seulement l\'expéditeur et la date (jamais le texte) pour savoir qui a répondu. Rien ne quitte le téléphone. Android va vous demander l\'autorisation « SMS ». C\'est facultatif : vous pouvez aussi tout noter à la main.', 'Continuer', function () { P.demanderLectureSms(); });
+      }));
+    }
+    z.appendChild(rang);
+
+    carteContacts('Répondent', 'Plus de la moitié de leurs messages ont une réponse.', r.repondent, z);
+    carteContacts('Répondent parfois', 'La moitié ou moins de leurs messages ont une réponse.', r.parfois, z);
+    if (r.silencieux.length) {
+      var c = el('div', { class: 'carte' }, [el('h3', { texte: 'Ne répondent pas (' + r.silencieux.length + ')' }), el('p', { class: 'doux petit', texte: 'Aucune réponse à leurs messages. Un silence n\'est pas forcément un refus.' })]);
+      r.silencieux.slice(0, 8).forEach(function (x) {
+        c.appendChild(el('div', { class: 'ligne' }, [el('div', { class: 'corps' }, [el('div', { class: 'nom', texte: x.nom || L.joli(x.numero) }), el('div', { class: 'sous', texte: '0 réponse sur ' + x.non + ' message' + (x.non > 1 ? 's' : '') + (x.inconnu ? ' · ' + x.inconnu + ' à renseigner' : '') })]), el('strong', { texte: '0 %' })]));
+      });
+      if (r.silencieux.length > 8) c.appendChild(el('p', { class: 'doux petit', texte: '… et ' + (r.silencieux.length - 8) + ' autre' + (r.silencieux.length - 8 > 1 ? 's' : '') + '.' }));
+      z.appendChild(c);
+    }
+    if (r.parListe.length) {
+      var c5 = el('div', { class: 'carte' }, [el('h3', { texte: 'Réponses par liste' })]);
+      r.parListe.slice(0, 8).forEach(function (l) {
+        c5.appendChild(el('div', { class: 'ligne' }, [el('div', { class: 'corps' }, [el('div', { class: 'nom', texte: l.liste }), el('div', { class: 'sous', texte: l.oui + ' réponse' + (l.oui > 1 ? 's' : '') + ' sur ' + (l.oui + l.non) + ' renseignés' })]), el('strong', { texte: l.taux + ' %' })]));
+      });
+      z.appendChild(c5);
+    }
   }
 
   // ------------------------------------------------------------ suivi en direct (SMS)
@@ -122,6 +231,7 @@
         var d = ETATS[e.etat] || ETATS.attente;
         var corps = [el('div', { class: 'nom', texte: e.nom || e.numero }), el('div', { class: 'sous', texte: L.joli(e.numero) + (e.liste ? ' · ' + e.liste : '') }), UI.puce(d[0], d[1], d[2])];
         if (e.detail) corps.push(el('div', { class: 'sous', texte: e.detail }));
+        if (e.etat === 'envoye' || e.etat === 'livre') corps.push(boutonsRetour(e, function () { derniere = ''; dessiner(); }));
         if (e.etat === 'incertain') corps.push(el('div', { class: 'rang' }, [
           UI.bouton('Bien reçu', '', function () { P.trancherIncertain(e.id, false); derniere = ''; dessiner(); }),
           UI.bouton('Pas parti : renvoyer', '', function () { P.trancherIncertain(e.id, true); derniere = ''; dessiner(); })]));
@@ -165,7 +275,7 @@
       z.appendChild(el('p', { class: 'doux', role: 'status', texte: reste.length ? faits + passes + ' sur ' + total + ' traités' : 'Terminé' }));
       z.appendChild(el('div', { class: 'barre', 'aria-hidden': 'true' }, [el('i', { style: 'width:' + pct + '%' })]));
       if (!reste.length) {
-        z.appendChild(UI.vide('🎉', 'File terminée', faits + ' envoyé' + (faits > 1 ? 's' : '') + ' · ' + passes + ' passé' + (passes > 1 ? 's' : '') + '.', [UI.bouton('Fermer', 'principal', function () { f.fermer(); })]));
+        z.appendChild(UI.vide('🎉', 'File terminée', faits + ' envoyé' + (faits > 1 ? 's' : '') + ' · ' + passes + ' passé' + (passes > 1 ? 's' : '') + '.', [UI.bouton('Noter qui a répondu', 'principal', function () { f.fermer(); feuilleRetours(id, App.vue); }), UI.bouton('Fermer', '', function () { f.fermer(); })]));
         return;
       }
       var e = reste[0];

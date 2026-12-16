@@ -1,7 +1,7 @@
 /* Faux pont Android : sert aux essais de l'écran dans un navigateur ET à la version démonstration (artefact).
    Contacts fictifs, aucun SMS n'est envoyé : l'envoi est simulé. Jamais embarqué dans l'APK. */
 (function () {
-  var db = { listes: [], membres: {}, types: {}, camp: {}, envois: {}, reg: {}, seq: 1, rappels: {}, perm: { sms: true, contacts: true, telephone: true, notif: true, telephonie: true } };
+  var db = { listes: [], membres: {}, types: {}, camp: {}, envois: {}, reg: {}, seq: 1, rappels: {}, perm: { sms: true, contacts: true, telephone: true, notif: true, telephonie: true, lectureSms: false } };
   function jj(o) { return JSON.stringify(o); }
   function jourDans(n) { var d = new Date(); d.setDate(d.getDate() + n); return '--' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   var G = { fam: 'g-famille', amis: 'g-amis', pro: 'g-travail', clients: 'g-clients' };
@@ -33,7 +33,7 @@
   window.__mock = db; window.__contacts = contacts; window.__copie = '';
 
   window.NBEnvoi = {
-    etat: function () { return jj({ version: '0.2.0', sdk: 35, sms: db.perm.sms, contacts: db.perm.contacts, telephone: true, notif: true, telephonie: true, enCours: db.actif == null ? -1 : db.actif }); },
+    etat: function () { return jj({ version: '0.3.0', sdk: 35, sms: db.perm.sms, contacts: db.perm.contacts, telephone: true, lectureSms: !!db.perm.lectureSms, notif: true, telephonie: true, enCours: db.actif == null ? -1 : db.actif }); },
     demander: function () { }, ouvrirReglages: function () { },
     contacts: function () { return jj(contacts); },
     libelles: function () { return jj(libelles); },
@@ -50,7 +50,7 @@
     creerCampagne: function (s) {
       var o = JSON.parse(s), id = db.seq++, prog = o.quand && o.quand > Date.now() + 30000;
       db.camp[id] = { id: id, titre: o.titre, cree: Date.now(), sim: o.sim, delai: o.delai, canal: o.canal || 'sms', quand: o.quand || 0, rappelMin: o.rappelMin || 0, etat: prog ? 'programmee' : 'prete' };
-      db.envois[id] = o.envois.map(function (e, i) { return { id: id * 1000 + i, nom: e.nom, numero: e.numero, texte: e.texte, objet: e.objet || '', liste: e.liste, etat: 'attente', detail: null, morceaux: 1 }; });
+      db.envois[id] = o.envois.map(function (e, i) { return { id: id * 1000 + i, nom: e.nom, numero: e.numero, texte: e.texte, objet: e.objet || '', liste: e.liste, etat: 'attente', detail: null, morceaux: 1, retour: '' }; });
       return String(id);
     },
     programmer: function (id, quand) { db.camp[id].quand = quand; db.camp[id].etat = 'programmee'; return '{"ok":true,"exacte":true}'; },
@@ -81,6 +81,29 @@
       db.envois[id].forEach(function (e) { compte[e.etat] = (compte[e.etat] || 0) + 1; });
       return jj({ id: id, titre: c.titre, cree: c.cree, sim: c.sim, delai: c.delai, canal: c.canal, quand: c.quand, etat: c.etat, compte: compte, envois: db.envois[id], actif: db.actif == id, pause: !!db.pause });
     },
+    // retours : qui a répondu (oui / non / vide = inconnu)
+    marquerRetour: function (id, v) { Object.keys(db.envois).forEach(function (k) { db.envois[k].forEach(function (e) { if (e.id == id) e.retour = v; }); }); },
+    demanderLectureSms: function () { db.perm.lectureSms = true; if (window.auPermissions) window.auPermissions(); },
+    // Simulation : trouve « une réponse » pour les deux premiers messages sans retour renseigné.
+    verifierRetours: function () {
+      if (!db.perm.lectureSms) return '{"ok":false,"raison":"permission"}';
+      var n = 0;
+      Object.keys(db.envois).forEach(function (k) { db.envois[k].forEach(function (e) { if (n < 2 && (e.etat === 'envoye' || e.etat === 'livre') && !e.retour) { e.retour = 'oui'; n++; } }); });
+      return jj({ ok: true, oui: n, non: 0 });
+    },
     reglage: function (k) { return db.reg[k] || ''; }, regler: function (k, v) { db.reg[k] = v; }
+  };
+  // Historique fictif pour la version démonstration : trois envois passés, avec des retours variés.
+  window.NBEnvoiMock = {
+    amorcerHistorique: function () {
+      var motifs = [['oui', 'oui', 'oui'], ['non', 'non', 'non'], ['oui', 'non', 'oui'], ['non', '', 'non'], ['', '', ''], ['oui', 'oui', 'non']];
+      [[2, 'Bonne année 2027', 3], [9, 'Réunion de quartier', 2], [20, 'Invitation anniversaire', 1]].forEach(function (d, k) {
+        var id = db.seq++, liste = ['Famille', 'Amis', 'Clients'][k];
+        db.camp[id] = { id: id, titre: d[1], cree: Date.now() - d[0] * 86400000, sim: -1, delai: 4, canal: 'sms', quand: 0, rappelMin: 0, etat: 'terminee' };
+        db.envois[id] = contacts.slice(k * 4, k * 4 + 6).map(function (ct, i) {
+          return { id: id * 1000 + i, nom: ct.nom, numero: ct.numeros[0].n, texte: d[1], objet: '', liste: liste, etat: i === 5 && k === 0 ? 'echec' : (i % 2 ? 'livre' : 'envoye'), detail: null, morceaux: 1, retour: motifs[i % motifs.length][k] };
+        });
+      });
+    }
   };
 })();

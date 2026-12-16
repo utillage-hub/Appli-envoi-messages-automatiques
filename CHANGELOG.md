@@ -1,5 +1,12 @@
 # Historique
 
+## 0.3.0 — 16/12/2026 (non testée sur téléphone, compilée seulement)
+- Statistique « Qui répond ? » (Suivi › Statistiques) : taux de réponse, ceux qui répondent, répondent parfois, **ne répondent pas**, taux par liste. Regroupé par numéro, tous envois confondus.
+- Retours notés à la main (« A répondu » / « Pas de réponse ») dans le détail d'un envoi ou via « Renseigner qui a répondu » ; marche pour tous les canaux (SMS, WhatsApp, e-mail, partage).
+- Un retour non renseigné reste « inconnu » : il ne compte jamais comme un silence.
+- Détection automatique des réponses SMS, **facultative** : demande la permission « SMS » (lecture), ne lit que l'expéditeur et la date, jamais le texte. Pas de STOP reconnu : la liste « Désinscrits » reste manuelle.
+- Base de données version 3 (migration automatique depuis la 2).
+
 ## 0.2.0 — 05/12/2026 (non testée sur téléphone, compilée seulement)
 - Bibliothèque de 33 modèles par événement (fêtes, proches, vie, équipe, commerce), sans « tu » ni « vous » ; variantes tu / vous par liste ; modifiables, dupliquables, favoris (menu ⋮) ; compteur de caractères et de SMS.
 - Contacts : répertoire du téléphone (libellés, tri, filtre), import CSV / Google Contacts / Excel exporté ; contact à plusieurs numéros déplié avec cases par numéro et « tout cocher » ; revue « un par un » (droite = garder, gauche = passer, haut ou toucher = modifier).
