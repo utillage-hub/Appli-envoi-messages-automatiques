@@ -1,6 +1,7 @@
 # Historique
 
 ## À venir
+- Outil de débogage 1.3.0 : la bulle se pose n'importe où sur l'écran et y reste.
 - Compilation de l'APK par GitHub, lancée à la main, signée avec la clé privée des secrets (`docs/signature.md`). Elle s'arrête si la clé manque.
 
 ## 0.3.0 — 16/12/2026 (non testée sur téléphone, compilée seulement)
