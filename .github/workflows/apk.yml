@@ -1,0 +1,71 @@
+name: APK Android
+
+# Lancement à la main seulement : jamais d'APK sans l'accord de l'utilisateur (CLAUDE.md).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Essais de logique et de modèles
+        run: |
+          node tests/logique.test.js
+          node tests/modeles.test.js
+
+      - name: Préparer la clé de signature
+        id: cle
+        env:
+          CLE_B64: ${{ secrets.CLE_SIGNATURE_BASE64 }}
+          CLE_MDP: ${{ secrets.CLE_SIGNATURE_MDP }}
+        run: |
+          if [ -z "$CLE_B64" ] || [ -z "$CLE_MDP" ]; then
+            echo "::error::Clé de signature absente. Voir docs/signature.md."
+            exit 1
+          fi
+          printf '%s' "$CLE_B64" | base64 -di > "$RUNNER_TEMP/cle.keystore"
+          keytool -list -keystore "$RUNNER_TEMP/cle.keystore" -storepass:env CLE_MDP -alias envoi-messages > /dev/null \
+            || { echo "::error::Clé illisible : mauvais mot de passe, mauvais alias ou texte base64 incomplet."; exit 1; }
+          echo "fichier=$RUNNER_TEMP/cle.keystore" >> "$GITHUB_OUTPUT"
+
+      - name: Compiler l'APK
+        env:
+          CLE_FICHIER: ${{ steps.cle.outputs.fichier }}
+          CLE_MDP: ${{ secrets.CLE_SIGNATURE_MDP }}
+        run: gradle :app:assembleRelease --no-daemon
+
+      - name: Vérifier et nommer l'APK
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner verify --verbose --print-certs $APK
+          cp $APK "envoi-messages-v$(tr -d '[:space:]' < VERSION).apk"
+
+      - name: Effacer la clé
+        if: always()
+        run: rm -f "$RUNNER_TEMP/cle.keystore"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: envoi-messages-apk
+          path: envoi-messages-v*.apk
+          retention-days: 30

@@ -1,5 +1,8 @@
 # Historique
 
+## À venir
+- Compilation de l'APK par GitHub, lancée à la main, signée avec la clé privée des secrets (`docs/signature.md`). Elle s'arrête si la clé manque.
+
 ## 0.3.0 — 16/12/2026 (non testée sur téléphone, compilée seulement)
 - Statistique « Qui répond ? » (Suivi › Statistiques) : taux de réponse, ceux qui répondent, répondent parfois, **ne répondent pas**, taux par liste. Regroupé par numéro, tous envois confondus.
 - Retours notés à la main (« A répondu » / « Pas de réponse ») dans le détail d'un envoi ou via « Renseigner qui a répondu » ; marche pour tous les canaux (SMS, WhatsApp, e-mail, partage).

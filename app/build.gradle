@@ -16,12 +16,31 @@ android {
             assets.srcDirs = ['../web']
         }
     }
+    // Aucune clé dans le dépôt. La clé privée vient des secrets GitHub (voir docs/signature.md).
+    def clePrivee = System.getenv('CLE_FICHIER')
+    def cleMdp = System.getenv('CLE_MDP')
+    def avecClePrivee = clePrivee && cleMdp && file(clePrivee).exists()
+    if (System.getenv('GITHUB_ACTIONS') == 'true' && !avecClePrivee) {
+        throw new GradleException('Clé de signature absente : aucun APK ne doit sortir sans la clé privée.')
+    }
+    if (avecClePrivee) {
+        signingConfigs {
+            privee {
+                storeFile file(clePrivee)
+                storePassword cleMdp
+                keyAlias 'envoi-messages'
+                keyPassword cleMdp
+            }
+        }
+    }
     buildTypes {
-        release { minifyEnabled false }
+        release {
+            minifyEnabled false
+            if (avecClePrivee) signingConfig signingConfigs.privee
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
-    // Aucune clé de signature dans le dépôt : la signature se règle hors dépôt.
 }

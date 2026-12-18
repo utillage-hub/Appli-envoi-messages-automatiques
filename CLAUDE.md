@@ -5,7 +5,7 @@ Brief complet dans le projet Claude « Application Android » : `claude/envoi-me
 
 ## Règles
 - **Demander à l'utilisateur avant de créer un APK.** Compiler pour vérifier (`gradle :app:compileDebugJavaWithJavac`) est permis.
-- **Aucune clé de signature dans ce dépôt** (`.jks` et `.keystore` sont ignorés). La signature se règle hors dépôt.
+- **Aucune clé de signature dans ce dépôt** (`.jks` et `.keystore` sont ignorés). La clé privée vient des secrets GitHub : `docs/signature.md`. La compilation `.github/workflows/apk.yml` se lance à la main, sur accord.
 - **Un envoi dont le résultat est inconnu n'est jamais renvoyé tout seul** (état `incertain`). Ne pas contourner.
 - L'état « en cours » est écrit en base **avant** de remettre le SMS à Android.
 - Pas de permission Internet. Rien ne sort du téléphone.
