@@ -33,7 +33,7 @@
   window.__mock = db; window.__contacts = contacts; window.__copie = '';
 
   window.NBEnvoi = {
-    etat: function () { return jj({ version: '0.3.0', sdk: 35, sms: db.perm.sms, contacts: db.perm.contacts, telephone: true, lectureSms: !!db.perm.lectureSms, notif: true, telephonie: true, enCours: db.actif == null ? -1 : db.actif }); },
+    etat: function () { return jj({ version: '0.4.0', sdk: 35, sms: db.perm.sms, contacts: db.perm.contacts, telephone: true, lectureSms: !!db.perm.lectureSms, notif: true, telephonie: true, enCours: db.actif == null ? -1 : db.actif }); },
     demander: function () { }, ouvrirReglages: function () { },
     contacts: function () { return jj(contacts); },
     libelles: function () { return jj(libelles); },
@@ -49,7 +49,7 @@
     ordreListes: function (s) { var o = JSON.parse(s); db.listes.sort(function (a, b) { return o.indexOf(a.id) - o.indexOf(b.id); }); },
     creerCampagne: function (s) {
       var o = JSON.parse(s), id = db.seq++, prog = o.quand && o.quand > Date.now() + 30000;
-      db.camp[id] = { id: id, titre: o.titre, cree: Date.now(), sim: o.sim, delai: o.delai, canal: o.canal || 'sms', quand: o.quand || 0, rappelMin: o.rappelMin || 0, etat: prog ? 'programmee' : 'prete' };
+      db.camp[id] = { id: id, titre: o.titre, cree: Date.now(), sim: o.sim, delai: o.delai, canal: o.canal || 'sms', quand: o.quand || 0, rappelMin: o.rappelMin || 0, pieces: o.pieces || [], etat: prog ? 'programmee' : 'prete' };
       db.envois[id] = o.envois.map(function (e, i) { return { id: id * 1000 + i, nom: e.nom, numero: e.numero, texte: e.texte, objet: e.objet || '', liste: e.liste, etat: 'attente', detail: null, morceaux: 1, retour: '' }; });
       return String(id);
     },
@@ -71,6 +71,15 @@
     relancerEchecs: function (id) { var n = 0; db.envois[id].forEach(function (e) { if (e.etat === 'echec' || e.etat === 'annule') { e.etat = 'attente'; e.detail = null; n++; } }); return n; },
     trancherIncertain: function () { }, supprimerCampagne: function (id) { delete db.camp[id]; delete db.envois[id]; },
     ouvrirCanal: function (canal, dest, texte) { window.__dernierCanal = { canal: canal, dest: dest, texte: texte }; return '{"ok":true}'; },
+    // pièces jointes : le faux sélecteur rend une affiche puis un PDF, fictifs
+    choisirPieces: function () {
+      db.np = (db.np || 0) + 1;
+      var p = window.__pieces || (db.np % 2 ? { pieces: [{ id: 'affiche' + db.np, nom: 'Affiche fête de quartier.jpg', mime: 'image/jpeg', taille: 1843200 }], erreurs: [] } : { pieces: [{ id: 'programme' + db.np, nom: 'Programme de la journée portes ouvertes version définitive.pdf', mime: 'application/pdf', taille: 412000 }], erreurs: [] });
+      setTimeout(function () { if (window.auPieces) window.auPieces(p); }, 30);
+    },
+    apercuPiece: function (id) { return String(id).indexOf('affiche') === 0 ? 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60"><rect width="60" height="60" fill="#f3b562"/><circle cx="30" cy="24" r="12" fill="#d1495b"/><rect x="12" y="42" width="36" height="5" fill="#3b2f2f"/></svg>') : ''; },
+    purgerPieces: function () { },
+    ouvrirCanalPieces: function (canal, dest, texte, objet, ids) { window.__dernierCanal = { canal: canal, dest: dest, texte: texte, objet: objet, pieces: JSON.parse(ids) }; return '{"ok":true}'; },
     marquerEnvoi: function (id, etat, detail) { Object.keys(db.envois).forEach(function (k) { db.envois[k].forEach(function (e) { if (e.id == id) { e.etat = etat; e.detail = detail || null; } }); }); },
     copier: function (t) { window.__copie = t; },
     campagnes: function () {
@@ -79,7 +88,7 @@
     campagne: function (id) {
       var c = db.camp[id]; if (!c) return 'null'; var compte = {};
       db.envois[id].forEach(function (e) { compte[e.etat] = (compte[e.etat] || 0) + 1; });
-      return jj({ id: id, titre: c.titre, cree: c.cree, sim: c.sim, delai: c.delai, canal: c.canal, quand: c.quand, etat: c.etat, compte: compte, envois: db.envois[id], actif: db.actif == id, pause: !!db.pause });
+      return jj({ id: id, titre: c.titre, cree: c.cree, sim: c.sim, delai: c.delai, canal: c.canal, quand: c.quand, pieces: c.pieces || [], etat: c.etat, compte: compte, envois: db.envois[id], actif: db.actif == id, pause: !!db.pause });
     },
     // retours : qui a répondu (oui / non / vide = inconnu)
     marquerRetour: function (id, v) { Object.keys(db.envois).forEach(function (k) { db.envois[k].forEach(function (e) { if (e.id == id) e.retour = v; }); }); },

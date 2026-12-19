@@ -11,7 +11,7 @@
     onglet: 'listes',
     brouillon: {
       listes: [], defaut: '', modele: '', parListe: {}, exclus: {}, commun: {}, canal: 'sms',
-      quand: 'maintenant', date: 0, rappelMin: 0, essai: '', delai: 4, sim: -1, titre: '', contactsDirects: []
+      quand: 'maintenant', date: 0, rappelMin: 0, essai: '', delai: 4, sim: -1, titre: '', contactsDirects: [], pieces: []
     }
   };
   var E = App.E;
@@ -22,10 +22,11 @@
     var b = UI.reglageJson('brouillon', null);
     if (b && typeof b === 'object') for (var k in b) if (Object.prototype.hasOwnProperty.call(b, k)) E.brouillon[k] = b[k];
     if (!Array.isArray(E.brouillon.contactsDirects)) E.brouillon.contactsDirects = [];
+    if (!Array.isArray(E.brouillon.pieces)) E.brouillon.pieces = [];
   };
   App.viderBrouillon = function () {
     var b = E.brouillon;
-    b.listes = []; b.defaut = ''; b.modele = ''; b.parListe = {}; b.exclus = {}; b.commun = {}; b.quand = 'maintenant'; b.date = 0; b.rappelMin = 0; b.titre = ''; b.contactsDirects = [];
+    b.listes = []; b.defaut = ''; b.modele = ''; b.parListe = {}; b.exclus = {}; b.commun = {}; b.quand = 'maintenant'; b.date = 0; b.rappelMin = 0; b.titre = ''; b.contactsDirects = []; b.pieces = [];
     App.sauverBrouillon();
   };
 

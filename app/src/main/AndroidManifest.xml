@@ -39,6 +39,13 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Pièces jointes : prêtées une par une, en lecture, à l'appli choisie par l'utilisateur. -->
+        <provider
+            android:name="fr.utillage.envoi.FournisseurPieces"
+            android:authorities="fr.utillage.envoi.pieces"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <receiver
             android:name="fr.utillage.envoi.RecuEnvoi"
             android:exported="false" />

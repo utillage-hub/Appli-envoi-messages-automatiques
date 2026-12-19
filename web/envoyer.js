@@ -18,7 +18,7 @@
   /** Crée la campagne (et la programme ou la lance). Utilisé aussi par l'agenda. */
   function creerEtLancer(o) {
     var b = E.brouillon;
-    var charge = { titre: o.titre, sim: b.sim, delai: b.delai, canal: o.canal || 'sms', quand: o.quand || 0, rappelMin: o.rappelMin || 0, evenement: o.evenement || '', envois: o.envois };
+    var charge = { titre: o.titre, sim: b.sim, delai: b.delai, canal: o.canal || 'sms', quand: o.quand || 0, rappelMin: o.rappelMin || 0, evenement: o.evenement || '', pieces: o.canal && o.canal !== 'sms' ? (o.pieces || []) : [], envois: o.envois };
     var id = Number(P.creerCampagne(JSON.stringify(charge)));
     if (!(id > 0)) { UI.info('Échec', 'La campagne n\'a pas pu être créée.'); return null; }
     if (charge.quand > Date.now() + 30000) {
@@ -117,9 +117,7 @@
       objet.addEventListener('input', function () { b.objet = objet.value; App.sauverBrouillon(); });
       z.appendChild(el('label', { class: 'champ' }, ['Objet de l\'e-mail', objet]));
     }
-    // pièce jointe : annoncée, pas encore disponible
-    z.appendChild(el('div', { class: 'carte discret' }, [el('div', { class: 'rang nowrap' }, [el('span', { 'aria-hidden': 'true', texte: '📎' }), el('div', { class: 'grandit' }, [el('div', { class: 'nom', texte: 'Pièce jointe' }),
-      el('div', { class: 'sous', texte: 'Bientôt : image ou document pour WhatsApp, e-mail et le partage. Les SMS n\'acceptent que du texte.' })]), UI.puce('neutre', '…', 'Bientôt')])]));
+    z.appendChild(App.modules.Pieces.zone(b, canal));
 
     // texte par liste
     var sel = b.listes.map(String);
@@ -205,6 +203,7 @@
     aEnvoyer = lignes.filter(function (l) { return L.envoyable(l) && !l.exclu; });
     morceaux = canal.id === 'sms' ? L.totalMorceaux(lignes) : aEnvoyer.length;
     var duree = morceaux * b.delai;
+    var pj = canal.id === 'sms' ? 0 : b.pieces.length;
 
     z.appendChild(el('div', { class: 'kpis' }, [UI.kpi('Destinataires', String(aEnvoyer.length)), UI.kpi(canal.id === 'sms' ? 'SMS au total' : 'Messages', String(morceaux)),
       UI.kpi(canal.id === 'sms' ? 'Durée' : 'Canal', canal.id === 'sms' ? L.formatDuree(duree) : canal.nom)]));
@@ -258,11 +257,11 @@
       var quand = programme ? b.date : 0;
       var texte = programme
         ? pluriel(aEnvoyer.length, 'contact recevra', 'contacts recevront') + ' le message ' + UI.quand(b.date) + (canal.id === 'sms' ? ' (' + morceaux + ' SMS).' : ', avec un rappel pour lancer l\'envoi.')
-        : pluriel(aEnvoyer.length, 'contact va recevoir', 'contacts vont recevoir') + ' le message' + (canal.id === 'sms' ? ', soit ' + morceaux + ' SMS (environ ' + L.formatDuree(duree) + '). Les SMS partis ne peuvent pas être rappelés.' : ', un par un, depuis l\'appli choisie.');
+        : pluriel(aEnvoyer.length, 'contact va recevoir', 'contacts vont recevoir') + ' le message' + (canal.id === 'sms' ? ', soit ' + morceaux + ' SMS (environ ' + L.formatDuree(duree) + '). Les SMS partis ne peuvent pas être rappelés.' : ', un par un, depuis l\'appli choisie.') + (pj ? ' ' + pluriel(pj, 'fichier est joint', 'fichiers sont joints') + ' à chaque message.' : '');
       UI.confirmer(programme ? 'Programmer l\'envoi ?' : 'Lancer l\'envoi ?', texte, programme ? 'Programmer' : (canal.id === 'sms' ? 'Envoyer' : 'Commencer'), function () {
         var envois = aEnvoyer.map(function (l) { return { nom: l.nom, numero: l.numero, texte: l.texte, liste: nomListe(l.liste), objet: b.objet || nomModele || '' }; });
         var titre = (nomModele || 'Envoi') + ' · ' + UI.dateCourte(new Date());
-        var id = creerEtLancer({ titre: titre, canal: canal.id, quand: quand, rappelMin: programme ? b.rappelMin : 0, envois: envois, evenement: b.modele });
+        var id = creerEtLancer({ titre: titre, canal: canal.id, quand: quand, rappelMin: programme ? b.rappelMin : 0, envois: envois, evenement: b.modele, pieces: b.pieces });
         if (id && programme) { b.quand = 'maintenant'; b.date = 0; App.sauverBrouillon(); }
       });
     }, { disabled: !aEnvoyer.length || horsDelai || (canal.id === 'sms' && E.perm.sms === false) });

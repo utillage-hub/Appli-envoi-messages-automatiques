@@ -1,4 +1,4 @@
-# Pont Android « NBEnvoi » — version 0.3
+# Pont Android « NBEnvoi » — version 0.4
 
 Toutes les méthodes renvoient du JSON (texte). Le casser = version majeure. Le faux pont `tests/mock-pont.js` implémente la même interface (essais et démo).
 
@@ -27,3 +27,14 @@ Toutes les méthodes renvoient du JSON (texte). Le casser = version majeure. Le 
 États d'une campagne : `prete`, `en_cours`, `pause`, `terminee`, `arretee`, `programmee`, `manquee`.
 Côté page : `window.auPermissions()`, `window.auRetourAppli()`, `window.auRetour()` (renvoie true si le Retour est consommé).
 Base de données : version 3 (types de liste, champs personnalisés, canaux, programmation, table `rappels`, retours : `retour`, `retour_le`, `retour_src` sur `envois`).
+
+## Pièces jointes (0.4)
+
+| Méthode | Rôle |
+|---|---|
+| `choisirPieces()` | sélecteur d'Android ; réponse par `window.auPieces({pieces:[{id,nom,mime,taille}], erreurs:[{nom,erreur}]})` ; erreurs : `taille`, `vide`, `lecture`, `ecriture` |
+| `apercuPiece(id)` | vignette `data:image/jpeg…`, ou `""` |
+| `purgerPieces()` | efface les fichiers sans envoi ni brouillon |
+| `ouvrirCanalPieces(canal, dest, texte, objet, ids)` | comme `ouvrirCanal`, avec les fichiers ; échec : `absent`, `fichier`, `erreur` |
+
+`creerCampagne` accepte `pieces` (ignoré pour le canal `sms`), `campagne(id)` les renvoie.

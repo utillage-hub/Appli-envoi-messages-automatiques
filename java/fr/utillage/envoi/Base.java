@@ -28,7 +28,7 @@ public class Base extends SQLiteOpenHelper {
         return instance;
     }
 
-    private Base(Context c) { super(c, "envoi.db", null, 3); }
+    private Base(Context c) { super(c, "envoi.db", null, 4); }
 
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE listes (id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT NOT NULL, pos INTEGER NOT NULL DEFAULT 0, type TEXT NOT NULL DEFAULT 'perso')");
@@ -37,7 +37,7 @@ public class Base extends SQLiteOpenHelper {
                 + "email TEXT, champs TEXT, anniv TEXT)");
         db.execSQL("CREATE TABLE campagnes (id INTEGER PRIMARY KEY AUTOINCREMENT, titre TEXT, cree INTEGER, "
                 + "sim INTEGER NOT NULL DEFAULT -1, delai INTEGER NOT NULL DEFAULT 4, etat TEXT NOT NULL DEFAULT 'prete', "
-                + "canal TEXT NOT NULL DEFAULT 'sms', quand INTEGER NOT NULL DEFAULT 0, rappel_min INTEGER NOT NULL DEFAULT 0, evenement TEXT)");
+                + "canal TEXT NOT NULL DEFAULT 'sms', quand INTEGER NOT NULL DEFAULT 0, rappel_min INTEGER NOT NULL DEFAULT 0, evenement TEXT, pieces TEXT)");
         db.execSQL("CREATE TABLE envois (id INTEGER PRIMARY KEY AUTOINCREMENT, campagne_id INTEGER NOT NULL, "
                 + "nom TEXT, numero TEXT NOT NULL, texte TEXT NOT NULL, liste TEXT, "
                 + "etat TEXT NOT NULL DEFAULT 'attente', detail TEXT, parts_total INTEGER NOT NULL DEFAULT 0, "
@@ -67,6 +67,7 @@ public class Base extends SQLiteOpenHelper {
             db.execSQL("ALTER TABLE envois ADD COLUMN retour_le INTEGER");
             db.execSQL("ALTER TABLE envois ADD COLUMN retour_src TEXT");
         }
+        if (a < 4) db.execSQL("ALTER TABLE campagnes ADD COLUMN pieces TEXT"); // pièces jointes : [{id, nom, mime, taille}]
     }
 
     // ---- réglages ----

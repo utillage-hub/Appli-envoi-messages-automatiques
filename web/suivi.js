@@ -267,7 +267,7 @@
       var c = j(P.campagne(id), null);
       var z = vider(f.corps), pied = vider(f.pied);
       if (!c) { z.appendChild(el('p', { texte: 'Envoi introuvable.' })); return; }
-      var canal = c.canal || 'whatsapp', nomCanal = NOMS_CANAL[canal] || canal;
+      var canal = c.canal || 'whatsapp', nomCanal = NOMS_CANAL[canal] || canal, pieces = c.pieces || [];
       var reste = c.envois.filter(function (e) { return e.etat === 'attente'; });
       var faits = c.envois.filter(function (e) { return e.etat === 'envoye'; }).length, passes = c.envois.filter(function (e) { return e.etat === 'annule'; }).length;
       var total = c.envois.length, pct = total ? Math.round((faits + passes) * 100 / total) : 100;
@@ -281,14 +281,17 @@
       var e = reste[0];
       var carte = el('div', { class: 'carte assiste' }, [el('div', { class: 'revue-avatar', 'aria-hidden': 'true', texte: String(e.nom || '?').charAt(0).toUpperCase() }), el('div', { class: 'revue-nom', texte: e.nom }),
         el('div', { class: 'sous centre', texte: canal === 'email' ? e.numero : (canal === 'partage' ? 'Vous choisirez la personne dans le menu de partage' : L.joli(e.numero)) }),
-        el('div', { class: 'apercu-texte', texte: e.texte })]);
+        el('div', { class: 'apercu-texte', texte: e.texte }), pieces.length ? App.modules.Pieces.resume(pieces) : null]);
       z.appendChild(carte);
-      z.appendChild(el('p', { class: 'doux petit', texte: 'Touchez « Ouvrir ' + nomCanal + ' », envoyez le message, puis revenez ici et touchez « C\'est envoyé ».' }));
+      z.appendChild(el('p', { class: 'doux petit', texte: 'Touchez « Ouvrir ' + nomCanal + ' », envoyez le message, puis revenez ici et touchez « C\'est envoyé ».'
+        + (pieces.length ? ' Le texte est aussi copié : si ' + nomCanal + ' n\'affiche que le fichier, collez-le.' + (canal === 'whatsapp' ? ' Vérifiez le nom de la personne avant d\'envoyer.' : '') : '') }));
       var ouvert = !!ouvertes[e.id];
       pied.appendChild(el('div', { class: 'rang' }, [
         UI.bouton('Ouvrir ' + nomCanal, ouvert ? 'grandit' : 'principal grandit', function () {
-          var r = j(P.ouvrirCanal(canal, e.numero, e.texte, e.objet || c.titre || ''), { ok: false });
-          if (!r.ok) { UI.info('Impossible d\'ouvrir ' + nomCanal, r.raison === 'absent' ? nomCanal + ' ne semble pas installé.' : 'L\'application n\'a pas pu être ouverte. Vous pouvez copier le texte et l\'envoyer à la main.'); return; }
+          var r;
+          if (pieces.length) { P.copier(e.texte); r = j(P.ouvrirCanalPieces(canal, e.numero, e.texte, e.objet || c.titre || '', JSON.stringify(pieces.map(function (x) { return x.id; }))), { ok: false }); }
+          else r = j(P.ouvrirCanal(canal, e.numero, e.texte, e.objet || c.titre || ''), { ok: false });
+          if (!r.ok) { UI.info('Impossible d\'ouvrir ' + nomCanal, r.raison === 'fichier' ? 'Une pièce jointe n\'est plus sur le téléphone. Refaites l\'envoi avec le fichier.' : r.raison === 'absent' ? nomCanal + ' ne semble pas installé.' : 'L\'application n\'a pas pu être ouverte. Vous pouvez copier le texte et l\'envoyer à la main.'); return; }
           ouvertes[e.id] = true; dessiner();
         }),
         UI.bouton('C\'est envoyé ✔', ouvert ? 'principal grandit' : 'grandit', function () { P.marquerEnvoi(e.id, 'envoye', ''); dessiner(); })]));

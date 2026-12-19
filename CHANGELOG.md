@@ -1,6 +1,11 @@
 # Historique
 
-## À venir
+## 0.4.0 — 19/12/2026
+- **Pièces jointes** (images, PDF, tout fichier) pour WhatsApp, e-mail et Partager : cinq fichiers au plus, 64 Mo chacun, vignettes, alerte quand c'est lourd pour le canal. Les fichiers sont copiés dans l'appli, prêtés en lecture seule à l'appli choisie, et effacés quand plus aucun envoi ne s'en sert. Aucune permission de stockage.
+- L'envoi reste assisté : tu touches Envoyer pour chaque personne. Le texte est aussi copié, au cas où l'appli n'afficherait que le fichier.
+- Un SMS ne transporte que du texte : l'écran le dit et n'y joint rien.
+- Base version 4 (colonne `pieces` des campagnes) ; pont : `choisirPieces`, `apercuPiece`, `purgerPieces`, `ouvrirCanalPieces`.
+- **Pas vérifié sur téléphone** : ouverture directe de la bonne conversation WhatsApp avec un fichier (donnée « jid » non documentée), légende des documents, sélecteur de fichiers.
 - Outil de débogage 1.3.0 : la bulle se pose n'importe où sur l'écran et y reste.
 - Compilation de l'APK par GitHub, lancée à la main, signée avec la clé privée des secrets (`docs/signature.md`). Elle s'arrête si la clé manque.
 

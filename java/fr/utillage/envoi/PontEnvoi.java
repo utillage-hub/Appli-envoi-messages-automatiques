@@ -302,7 +302,7 @@ public class PontEnvoi {
     }
 
     // ---------------------------------------------------------------- campagnes
-    /** json : {titre, sim, delai, canal, quand, rappelMin, evenement, envois:[{nom,numero,texte,liste,objet}]} -> identifiant de campagne. */
+    /** json : {titre, sim, delai, canal, quand, rappelMin, evenement, pieces:[{id,nom,mime,taille}], envois:[{nom,numero,texte,liste,objet}]} -> identifiant de campagne. */
     @JavascriptInterface public String creerCampagne(String json) {
         SQLiteDatabase db = base.getWritableDatabase();
         db.beginTransaction();
@@ -310,9 +310,10 @@ public class PontEnvoi {
             JSONObject o = new JSONObject(json);
             long quand = o.optLong("quand", 0);
             boolean programme = quand > System.currentTimeMillis() + 30000;
-            db.execSQL("INSERT INTO campagnes(titre,cree,sim,delai,etat,canal,quand,rappel_min,evenement) VALUES(?,?,?,?,?,?,?,?,?)",
+            db.execSQL("INSERT INTO campagnes(titre,cree,sim,delai,etat,canal,quand,rappel_min,evenement,pieces) VALUES(?,?,?,?,?,?,?,?,?,?)",
                     new Object[]{o.optString("titre"), System.currentTimeMillis(), o.optInt("sim", -1), Math.max(1, o.optInt("delai", 4)),
-                            programme ? "programmee" : "prete", o.optString("canal", "sms"), programme ? quand : 0, o.optInt("rappelMin", 0), o.optString("evenement")});
+                            programme ? "programmee" : "prete", o.optString("canal", "sms"), programme ? quand : 0, o.optInt("rappelMin", 0), o.optString("evenement"),
+                            o.optJSONArray("pieces") == null || o.optJSONArray("pieces").length() == 0 || "sms".equals(o.optString("canal", "sms")) ? null : o.optJSONArray("pieces").toString()});
             Cursor r = db.rawQuery("SELECT last_insert_rowid()", null);
             long id; try { r.moveToFirst(); id = r.getLong(0); } finally { r.close(); }
             JSONArray e = o.getJSONArray("envois");
@@ -368,6 +369,7 @@ public class PontEnvoi {
         SQLiteDatabase db = base.getWritableDatabase();
         db.execSQL("DELETE FROM envois WHERE campagne_id=?", new Object[]{id});
         db.execSQL("DELETE FROM campagnes WHERE id=?", new Object[]{id});
+        Pieces.purger(act, base);
     }
 
     @JavascriptInterface public String campagnes() {
@@ -392,11 +394,12 @@ public class PontEnvoi {
         try {
             SQLiteDatabase db = base.getReadableDatabase();
             JSONObject o = new JSONObject();
-            Cursor c = db.rawQuery("SELECT titre, cree, sim, delai, etat, canal, quand FROM campagnes WHERE id=?", new String[]{String.valueOf(id)});
+            Cursor c = db.rawQuery("SELECT titre, cree, sim, delai, etat, canal, quand, pieces FROM campagnes WHERE id=?", new String[]{String.valueOf(id)});
             try {
                 if (!c.moveToFirst()) return "null";
                 o.put("id", id); o.put("titre", c.getString(0)); o.put("cree", c.getLong(1));
                 o.put("sim", c.getInt(2)); o.put("delai", c.getInt(3)); o.put("etat", c.getString(4)); o.put("canal", c.getString(5)); o.put("quand", c.getLong(6));
+                o.put("pieces", c.getString(7) == null ? new JSONArray() : new JSONArray(c.getString(7)));
             } finally { c.close(); }
             JSONObject compte = new JSONObject();
             Cursor k = db.rawQuery("SELECT etat, COUNT(*) FROM envois WHERE campagne_id=? GROUP BY etat", new String[]{String.valueOf(id)});
@@ -484,6 +487,54 @@ public class PontEnvoi {
             return "{\"ok\":true}";
         } catch (ActivityNotFoundException e) { return "{\"ok\":false,\"raison\":\"absent\"}"; }
         catch (RuntimeException e) { return "{\"ok\":false,\"raison\":\"erreur\"}"; }
+    }
+
+    // ---------------------------------------------------------------- pièces jointes (canaux assistés seulement)
+    /** Ouvre le sélecteur d'Android. La réponse arrive par window.auPieces({pieces:[{id,nom,mime,taille}], erreurs:[{nom,erreur}]}). */
+    @JavascriptInterface public void choisirPieces() {
+        if (!(act instanceof MainActivity)) return;
+        act.runOnUiThread(new Runnable() { @Override public void run() { ((MainActivity) act).choisirPieces(); } });
+    }
+
+    /** Vignette d'une image jointe (data:image/jpeg…), "" sinon. */
+    @JavascriptInterface public String apercuPiece(String id) { try { return Pieces.apercu(act, id); } catch (RuntimeException | OutOfMemoryError e) { return ""; } }
+
+    /** Efface les fichiers qui ne servent plus à aucun envoi ni au brouillon. */
+    @JavascriptInterface public void purgerPieces() { Pieces.purger(act, base); }
+
+    /**
+     * Comme ouvrirCanal, avec des fichiers. ids : JSON ["id1", …].
+     * Raisons d'échec : 'absent' (appli non installée), 'fichier' (pièce disparue), 'erreur'.
+     */
+    @JavascriptInterface public String ouvrirCanalPieces(String canal, String dest, String texte, String objet, String ids) {
+        try {
+            Intent i = new Intent();
+            if (!Pieces.joindre(act, i, ids)) return "{\"ok\":false,\"raison\":\"fichier\"}";
+            i.putExtra(Intent.EXTRA_TEXT, texte);
+            if ("whatsapp".equals(canal)) {
+                // « jid » amène WhatsApp droit sur la conversation. Non documenté : s'il est ignoré, l'utilisateur choisit la personne.
+                String chiffres = dest == null ? "" : dest.replaceAll("[^0-9]", "");
+                if (!chiffres.isEmpty()) i.putExtra("jid", chiffres + "@s.whatsapp.net");
+                String[] applis = {"com.whatsapp", "com.whatsapp.w4b"};
+                for (String a : applis) {
+                    i.setPackage(a);
+                    try { act.startActivity(i); return "{\"ok\":true}"; } catch (ActivityNotFoundException e) { /* suivante */ }
+                }
+                return "{\"ok\":false,\"raison\":\"absent\"}";
+            }
+            if ("email".equals(canal)) {
+                i.putExtra(Intent.EXTRA_EMAIL, new String[]{dest == null ? "" : dest});
+                i.putExtra(Intent.EXTRA_SUBJECT, objet == null ? "" : objet);
+                i.setSelector(new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))); // seulement les applis de messagerie
+                act.startActivity(i);
+                return "{\"ok\":true}";
+            }
+            Intent choix = Intent.createChooser(i, "Envoyer avec");
+            choix.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            act.startActivity(choix);
+            return "{\"ok\":true}";
+        } catch (ActivityNotFoundException e) { return "{\"ok\":false,\"raison\":\"absent\"}"; }
+        catch (JSONException | RuntimeException e) { return "{\"ok\":false,\"raison\":\"erreur\"}"; }
     }
 
     /** L'utilisateur confirme à la main qu'un envoi assisté est fait (envoye) ou le passe (annule). */

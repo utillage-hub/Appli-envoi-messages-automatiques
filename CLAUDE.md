@@ -16,5 +16,5 @@ Brief complet dans le projet Claude « Application Android » : `claude/envoi-me
 
 ## Organisation
 - `java/` : code Android. `web/` : écran. `app/` : projet Gradle. `tests/` : essais.
-- Essais : `node tests/logique.test.js` et `node tests/modeles.test.js` ; écran : `tests/essai-ecran.js` (Playwright, faux pont `tests/mock-pont.js`, aussi utilisé par la démo `demo/artefact/construire.py`) ; `tests/essai-debogage.js` ; `tests/essai-retours.js`.
+- Essais : `node tests/logique.test.js` et `node tests/modeles.test.js` ; écran : `tests/essai-ecran.js` (Playwright, faux pont `tests/mock-pont.js`, aussi utilisé par la démo `demo/artefact/construire.py`) ; `tests/essai-debogage.js` ; `tests/essai-retours.js` ; `tests/essai-pieces.js`.
 - Compilation de contrôle : `ANDROID_HOME=… gradle :app:compileDebugJavaWithJavac` (SDK platform 35, Java 17+).
