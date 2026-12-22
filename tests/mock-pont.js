@@ -17,7 +17,7 @@
     c(5, 'Sophie', 'Bernard', '', [{ n: '+33 6 12 34 56 78', mobile: true }], [G.amis]),
     c(6, 'Élodie', 'Fête', '', [{ n: '+32 470 12 34 56', mobile: true }], [G.amis]),
     c(7, 'Lucas', 'Moreau', 'Luc', [{ n: '06 21 22 23 24', mobile: true }], [G.pro], jourDans(1)),
-    c(8, 'Camille', 'Roux', '', [{ n: '07 31 32 33 34', mobile: true }], [G.amis, G.fam], jourDans(20)),
+    c(8, 'Juliette', 'Roux', '', [{ n: '07 31 32 33 34', mobile: true }], [G.amis, G.fam], jourDans(20)),
     c(9, 'Atelier', 'Garnier', '', [{ n: '06 41 42 43 44', mobile: true }], [G.clients]),
     c(10, 'Nadia', 'Benali', '', [{ n: '06 51 52 53 54', mobile: true }], [G.pro]),
     c(11, 'Tonton', 'Pierre', 'Tonton', [{ n: '07 61 62 63 64', mobile: true }], [G.fam]),
